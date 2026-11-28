@@ -474,3 +474,92 @@ test('upgrades an existing version 5 active session and records its first set', 
   })).toEqual({ ok: true, set: { ...set, actualWeight: 50, actualReps: 9 } });
   expect(await service.startSession({ templateId: 'earlier-template', operationId: 'earlier-start' })).toEqual(earlier);
 });
+
+test('finalizes behind queued writes and keeps the session snapshot after template changes and reopen', async () => {
+  const { service } = openWorkoutStore();
+  const { input, started, session } = await startLegSession(service);
+  const setInput = {
+    sessionId: session.id, sessionExerciseId: session.exercises[0].id,
+    setNumber: 1, operationId: 'queued-set', actualWeight: 47.5, actualReps: 0,
+  };
+  const request = { sessionId: session.id, outcome: 'completed' } as const;
+  const endedAt = now = '2026-11-28T15:27:00.000Z';
+  failCommit = 'before';
+  const rolledBack = service.saveSessionSet({ ...setInput, operationId: 'rolled-back-set', setNumber: 2 });
+  const save = service.saveSessionSet(setInput);
+  const finish = service.finalizeSession(request);
+  expect(await rolledBack).toEqual({ ok: false, code: 'storage-failure' });
+  expect(await save).toMatchObject({ ok: true });
+  const finalized = await finish;
+  const expected = {
+    ...session, status: 'completed', endedAt,
+    exercises: [
+      { ...session.exercises[0], sets: [
+        { setNumber: 1, targetWeight: 45, targetReps: 10, actualWeight: 47.5, actualReps: 0 },
+        session.exercises[0].sets[1],
+      ] },
+      session.exercises[1],
+    ],
+  };
+  expect(finalized).toEqual({ ok: true, session: expected });
+  expect(await service.getActiveSession()).toEqual({ ok: true, session: null });
+  expect(await service.saveSessionSet({ ...setInput, operationId: 'new-edit' }))
+    .toEqual({ ok: false, code: 'finalized-session-conflict' });
+  expect(await service.saveSessionSet(setInput)).toEqual(await save);
+  expect(await service.finalizeSession({ ...request, outcome: 'stopped' }))
+    .toEqual({ ok: false, code: 'finalized-session-conflict' });
+  expect(await service.startSession(input)).toEqual(started);
+
+  await service.updateTemplate(input.templateId, { ...plan, title: 'Revised plan', exercises: [plan.exercises[1]] });
+  expect(await service.getSession(session.id)).toEqual(expected);
+  const restarted = await service.startSession({ ...input, operationId: 'start-again' });
+  expect(restarted).toMatchObject({ ok: true, session: { status: 'active', title: 'Revised plan' } });
+  if (!restarted.ok) throw new Error(restarted.code);
+  expect(restarted.session.id).not.toBe(session.id);
+  await service.deleteTemplate(input.templateId);
+
+  closeConnections();
+  const { service: reopened } = openWorkoutStore();
+  expect(await reopened.getSession(session.id)).toEqual(expected);
+  expect(await reopened.listSessions()).toEqual([expected]);
+  expect(await reopened.getSession(restarted.session.id)).toBeNull();
+});
+
+test.each(['before', 'after'] as const)('retries a stop after a failure %s commit and reopen', async fault => {
+  const { service } = openWorkoutStore();
+  const { session } = await startLegSession(service);
+  const input = { sessionId: session.id, outcome: 'stopped' } as const;
+  const firstEnd = now = '2026-11-28T15:05:00.000Z';
+  failCommit = fault;
+  expect(await service.finalizeSession(input)).toEqual({ ok: false, code: 'storage-failure' });
+
+  closeConnections();
+  const { service: reopened } = openWorkoutStore();
+  expect(await reopened.getActiveSession()).toEqual({ ok: true, session: fault === 'before' ? session : null });
+  now = '2026-11-28T15:10:00.000Z';
+  const expected = { ...session, status: 'stopped', endedAt: fault === 'before' ? now : firstEnd };
+  expect(await reopened.finalizeSession(input)).toEqual({ ok: true, session: expected });
+  now = '2026-11-28T15:15:00.000Z';
+  expect(await reopened.finalizeSession(input)).toEqual({ ok: true, session: expected });
+  expect(await reopened.listSessions()).toEqual([expected]);
+  expect(await reopened.finalizeSession({ ...input, sessionId: 'missing' }))
+    .toEqual({ ok: false, code: 'session-not-found' });
+  expect(await reopened.finalizeSession({ ...input, sessionId: ' ' })).toEqual({ ok: false, code: 'invalid-input' });
+});
+
+test('orders tied end times by session ID across reopen, including a completion with no recorded sets', async () => {
+  const { service } = openWorkoutStore();
+  const { input, session } = await startLegSession(service);
+  const ids = [session.id];
+  expect(await service.finalizeSession({ sessionId: session.id, outcome: 'completed' }))
+    .toMatchObject({ ok: true, session: { status: 'completed', exercises: session.exercises } });
+  for (const operationId of ['second', 'third']) {
+    const next = await service.startSession({ ...input, operationId });
+    if (!next.ok) throw new Error(next.code);
+    ids.push(next.session.id);
+    expect(await service.finalizeSession({ sessionId: next.session.id, outcome: 'stopped' })).toMatchObject({ ok: true });
+  }
+  closeConnections();
+  const { service: reopened } = openWorkoutStore();
+  expect((await reopened.listSessions()).map(({ id }) => id)).toEqual(ids.sort());
+});

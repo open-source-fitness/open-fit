@@ -39,6 +39,17 @@ export type SessionSetMutationResult =
   | { ok: false; code: 'invalid-input' | 'session-not-found' | 'set-not-found' | 'finalized-session-conflict' }
   | SessionStorageFailure;
 
+export interface FinalizeSessionInput {
+  readonly sessionId: string;
+  // Retry with the same outcome to recover the original end time.
+  readonly outcome: WorkoutSession['status'];
+}
+
+export type FinalizeSessionResult =
+  | { ok: true; session: WorkoutSession }
+  | { ok: false; code: 'invalid-input' | 'session-not-found' | 'finalized-session-conflict' }
+  | SessionStorageFailure;
+
 export interface WorkoutService {
   listTemplates(): Promise<readonly WorkoutTemplate[]>;
   getTemplate(id: string): Promise<WorkoutTemplate | null>;
@@ -50,6 +61,7 @@ export interface WorkoutService {
   getActiveSession(): Promise<GetActiveSessionResult>;
   saveSessionSet(input: SaveSessionSetInput): Promise<SessionSetMutationResult>;
   clearSessionSet(input: SessionSetInput): Promise<SessionSetMutationResult>;
+  finalizeSession(input: FinalizeSessionInput): Promise<FinalizeSessionResult>;
   listSessions(): Promise<readonly WorkoutSession[]>;
   getSession(id: string): Promise<WorkoutSession | null>;
 }

@@ -48,6 +48,9 @@ const migrations = [
     session_exercise_id TEXT NOT NULL,
     set_snapshot TEXT NOT NULL
   );`,
+  `ALTER TABLE workout_sessions ADD COLUMN ended_at TEXT CHECK (
+    (status = 'active' AND ended_at IS NULL) OR (status <> 'active' AND ended_at IS NOT NULL)
+  );`,
 ];
 
 export function createLocalDatabase(openConnection: () => Promise<LocalSqliteConnection>) {

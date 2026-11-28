@@ -85,6 +85,7 @@ export interface ActiveWorkoutSession extends WorkoutSessionSnapshot {
 }
 
 export interface WorkoutSession extends WorkoutSessionSnapshot {
+  readonly status: 'completed' | 'stopped';
   readonly endedAt: string;
 }
 

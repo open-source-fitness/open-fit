@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { SessionExercise } from '../models/workout';
+import type { SessionExercise, SessionSet } from '../models/workout';
 import { useTheme } from '../viewmodels/theme';
 import { sessionSummary, useSessionsViewModel, useSessionViewModel } from '../viewmodels/workouts';
 import { ExerciseSummary, exerciseSummaryText } from './exercise-summary';
@@ -15,7 +15,6 @@ export function WorkoutsScreen() {
   return (
     <Screen>
       <Copy kind="title">Workout history</Copy>
-      <Copy kind="muted">Sample workouts</Copy>
       <Resource {...model}>
         {(sessions) =>
           sessions.length ? (
@@ -23,7 +22,7 @@ export function WorkoutsScreen() {
               <LinkCard
                 key={session.id}
                 title={session.title}
-                subtitle={sessionSummary(session.startedAt, session.endedAt)}
+                subtitle={sessionSummary(session)}
                 onPress={() => router.push({ pathname: '/workouts/[id]', params: { id: session.id } })}
               />
             ))}</RuledList>
@@ -48,8 +47,7 @@ export function WorkoutDetailScreen() {
           session ? (
             <>
               <Copy kind="title">{session.title}</Copy>
-              <Copy kind="muted">{sessionSummary(session.startedAt, session.endedAt)}</Copy>
-              <Copy kind="muted">Sample workout. Sets show reps × weight in pounds.</Copy>
+              <Copy kind="muted">{sessionSummary(session)}</Copy>
               {session.exercises.map((exercise) => (
                 <SessionExerciseCard key={exercise.id} exercise={exercise} />
               ))}
@@ -92,15 +90,28 @@ function SessionExerciseCard({ exercise }: { exercise: SessionExercise }) {
       </Pressable>
       {expanded && exercise.sets.length > 0 ? (
         <SetSheet columns={['Target', 'Recorded']}>
-          {exercise.sets.map((set) => <SetSheetRow key={set.setNumber} number={set.setNumber}
-            accessibilityLabel={`Set ${set.setNumber}. Target: ${set.targetReps} reps × ${set.targetWeight} lb. Recorded: ${set.actualReps} reps × ${set.actualWeight} lb.`}
-            values={[
-              <Copy kind="value">{set.targetReps} × {set.targetWeight}</Copy>,
-              <Copy kind="value">{set.actualReps} × {set.actualWeight}</Copy>,
-            ]}
-          />)}
+          {exercise.sets.map((set) => <SessionSetRow key={set.setNumber} set={set} />)}
         </SetSheet>
       ) : null}
     </Card>
+  );
+}
+
+function SessionSetRow({ set }: { set: SessionSet }) {
+  const target = `${set.targetReps} reps × ${set.targetWeight} lb`;
+  const recorded = set.actualReps === null ? 'Unrecorded' : `${set.actualReps} reps × ${set.actualWeight} lb`;
+  const attempted = set.actualReps === 0;
+  return (
+    <SetSheetRow
+      number={set.setNumber}
+      accessibilityLabel={`Set ${set.setNumber}. Target: ${target}. Recorded: ${attempted ? 'Attempted, ' : ''}${recorded}.`}
+      values={[
+        <Copy kind="value">{target}</Copy>,
+        <View>
+          {attempted ? <Copy kind="label">Attempted</Copy> : null}
+          <Copy kind="value">{recorded}</Copy>
+        </View>,
+      ]}
+    />
   );
 }

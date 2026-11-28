@@ -1,9 +1,8 @@
 import {
   createSessionExercise, validateTemplate,
-  type ActiveWorkoutSession, type SessionSet, type TemplateContent, type TemplateDetails, type WorkoutTemplate,
+  type ActiveWorkoutSession, type SessionSet, type TemplateContent, type TemplateDetails, type WorkoutSession, type WorkoutTemplate,
 } from '../models/workout';
 import type { createLocalDatabase, LocalSqliteConnection } from './local-database';
-import { createSampleWorkoutService } from './sample-workout-service';
 import type { SessionSetInput, SessionSetMutationResult, TemplateSaveContext, WorkoutService } from './workout-service';
 
 interface TemplateRow {
@@ -20,10 +19,14 @@ interface SessionRow {
   start_snapshot: string;
 }
 
-interface SavedSessionRow extends SessionRow {
+type SavedSessionRow = SessionRow & {
   current_snapshot: string | null;
-  status: 'active' | 'completed' | 'stopped';
-}
+} & ({ status: 'active'; ended_at: null } | FinalizedSessionFields);
+
+type FinalizedSessionFields = { status: WorkoutSession['status']; ended_at: string };
+type FinalizedSessionRow = SavedSessionRow & FinalizedSessionFields;
+
+const sessionColumns = 'id, started_at, start_snapshot, current_snapshot, status, ended_at';
 
 interface SessionSetReceipt {
   session_id: string;
@@ -31,18 +34,29 @@ interface SessionSetReceipt {
   set_snapshot: string;
 }
 
-function readActiveSession(row: SessionRow, content = row.start_snapshot): ActiveWorkoutSession {
+function readSessionSnapshot(row: SessionRow, content: string) {
   const snapshot: StartSnapshot = JSON.parse(content);
-  return { ...snapshot, id: row.id, startedAt: row.started_at, status: 'active' };
+  return { ...snapshot, id: row.id, startedAt: row.started_at };
 }
 
 function findActiveSession(db: LocalSqliteConnection) {
   return db.getFirstAsync<SavedSessionRow>(
-    "SELECT id, started_at, start_snapshot, current_snapshot, status FROM workout_sessions WHERE status = 'active'");
+    `SELECT ${sessionColumns} FROM workout_sessions WHERE status = 'active'`);
+}
+
+function readActiveSession(row: SessionRow, content = row.start_snapshot): ActiveWorkoutSession {
+  return { ...readSessionSnapshot(row, content), status: 'active' };
 }
 
 function readCurrentSession(row: SavedSessionRow): ActiveWorkoutSession {
   return readActiveSession(row, row.current_snapshot ?? row.start_snapshot);
+}
+
+function readFinalizedSession(row: FinalizedSessionRow): WorkoutSession {
+  return {
+    ...readSessionSnapshot(row, row.current_snapshot ?? row.start_snapshot),
+    status: row.status, endedAt: row.ended_at,
+  };
 }
 
 type ActualPerformance = { actualWeight: number; actualReps: number }
@@ -77,7 +91,6 @@ export function createSqliteWorkoutService(
   newId: () => string,
   clock: () => Date = () => new Date(),
 ): WorkoutService {
-  const samples = createSampleWorkoutService();
   const drafts = new WeakMap<TemplateSaveContext, SaveDraft>();
 
   async function mutateSessionSet(
@@ -105,7 +118,7 @@ export function createSqliteWorkoutService(
         }
 
         const row = await db.getFirstAsync<SavedSessionRow>(
-          'SELECT id, started_at, start_snapshot, current_snapshot, status FROM workout_sessions WHERE id = ?', sessionId);
+          `SELECT ${sessionColumns} FROM workout_sessions WHERE id = ?`, sessionId);
         if (!row) return { ok: false, code: 'session-not-found' };
         if (row.status !== 'active') return { ok: false, code: 'finalized-session-conflict' };
 
@@ -286,7 +299,40 @@ export function createSqliteWorkoutService(
     clearSessionSet(input) {
       return mutateSessionSet(input, { actualWeight: null, actualReps: null });
     },
-    listSessions: samples.listSessions,
-    getSession: samples.getSession,
+    async finalizeSession({ sessionId, outcome }) {
+      if (!sessionId.trim() || (outcome !== 'completed' && outcome !== 'stopped')) {
+        return { ok: false, code: 'invalid-input' };
+      }
+      try {
+        return await database.write(async db => {
+          const row = await db.getFirstAsync<SavedSessionRow>(
+            `SELECT ${sessionColumns} FROM workout_sessions WHERE id = ?`, sessionId);
+          if (!row) return { ok: false, code: 'session-not-found' };
+          if (row.status === outcome) return { ok: true, session: readFinalizedSession(row) };
+          if (row.status !== 'active') return { ok: false, code: 'finalized-session-conflict' };
+
+          const endedAt = clock().toISOString();
+          await db.runAsync('UPDATE workout_sessions SET status = ?, ended_at = ? WHERE id = ?', outcome, endedAt, sessionId);
+          return { ok: true, session: readFinalizedSession({ ...row, status: outcome, ended_at: endedAt }) };
+        });
+      } catch {
+        return { ok: false, code: 'storage-failure' };
+      }
+    },
+    listSessions() {
+      return database.read(async db => {
+        const rows = await db.getAllAsync<FinalizedSessionRow>(
+          `SELECT ${sessionColumns} FROM workout_sessions WHERE status IN ('completed', 'stopped')
+           ORDER BY ended_at DESC, id ASC`);
+        return rows.map(readFinalizedSession);
+      });
+    },
+    getSession(id) {
+      return database.read(async db => {
+        const row = await db.getFirstAsync<FinalizedSessionRow>(
+          `SELECT ${sessionColumns} FROM workout_sessions WHERE status IN ('completed', 'stopped') AND id = ?`, id);
+        return row ? readFinalizedSession(row) : null;
+      });
+    },
   };
 }

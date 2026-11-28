@@ -8,7 +8,7 @@ import { openDatabaseAsync } from 'expo-sqlite';
 import { Alert } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
-import type { TemplateContent } from '../src/models/workout';
+import type { TemplateContent, TemplateExercise } from '../src/models/workout';
 import { createExerciseCatalogService } from '../src/services/exercise-catalog-service';
 import { createLocalDatabase } from '../src/services/local-database';
 import { createSqliteWorkoutService } from '../src/services/sqlite-workout-service';
@@ -100,7 +100,8 @@ test('requires a local name, then saves and reopens a template with the bundled 
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await screen.findByRole('button', { name: 'Edit Template' });
   await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
-  expect(await screen.findByText('Sample workouts')).toBeVisible();
+  expect(await screen.findByText('No workouts yet.')).toBeVisible();
+  expect(screen.queryByText('Sample workouts')).toBeNull();
 
   await cleanup();
   for (const connection of connections.splice(0)) connection.close();
@@ -117,6 +118,72 @@ test('requires a local name, then saves and reopens a template with the bundled 
   await act(async () => alert.mock.lastCall?.[2]?.find(button => button.text === 'Delete')?.onPress?.());
   expect(await screen.findByText('No templates yet.')).toBeVisible();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test('existing history routes show reopened sessions with outcomes and independently expandable set results', async () => {
+  let now = '2026-11-28T15:00:00.000Z';
+  const storage = createSqliteWorkoutService(
+    createLocalDatabase(() => mockOpenDatabase('training.db')), mockRandomUUID, () => new Date(now),
+  );
+  const bench: TemplateExercise = {
+    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
+    equipment: { kind: 'required', name: 'Barbell' },
+    sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }],
+  };
+  const template = await storage.createTemplate({
+    title: 'Morning training', description: '',
+    exercises: [bench, { ...bench, id: 'row', catalogId: 'repdb:row', name: 'Barbell row' }],
+  });
+  const start = async (operationId: string) => {
+    const result = await storage.startSession({ templateId: template.id, operationId });
+    if (!result.ok) throw new Error(result.code);
+    return result.session;
+  };
+  const first = await start('first');
+  now = '2026-11-28T15:10:00.000Z';
+  expect(await storage.finalizeSession({ sessionId: first.id, outcome: 'stopped' })).toMatchObject({ ok: true });
+  await storage.updateTemplateDetails(template.id, { title: 'Afternoon training', description: '' });
+  const second = await start('second');
+  await storage.saveSessionSet({
+    sessionId: second.id, sessionExerciseId: second.exercises[0].id, setNumber: 1,
+    operationId: 'attempt', actualReps: 0, actualWeight: 97.5,
+  });
+  now = '2026-11-28T15:35:00.000Z';
+  expect(await storage.finalizeSession({ sessionId: second.id, outcome: 'completed' })).toMatchObject({ ok: true });
+  await storage.updateTemplateDetails(template.id, { title: 'Active training', description: '' });
+  const active = await start('third');
+  for (const connection of connections.splice(0)) connection.close();
+
+  const reopened = service();
+  const app = await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
+  }, { initialUrl: '/workouts' });
+  const completed = await screen.findByRole('button', { name: /Afternoon training.*Completed.*25 min/ });
+  const stopped = screen.getByRole('button', { name: /Morning training.*Stopped.*10 min/ });
+  expect(screen.getAllByRole('button', { name: /training\./ })).toEqual([completed, stopped]);
+  expect(screen.queryByText('Active training')).toBeNull();
+  expect(screen.queryByText('Sample workouts')).toBeNull();
+
+  await fireEvent.press(completed);
+  expect(app.getPathname()).toBe(`/workouts/${second.id}`);
+  expect(await screen.findByText(/Completed.*25 min/)).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Bench press,/, expanded: false }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Barbell row,/, expanded: false }));
+  expect(screen.getByText('Attempted')).toBeVisible();
+  expect(screen.getByText('0 reps × 97.5 lb')).toBeVisible();
+  expect(screen.getByLabelText('Set 1. Target: 8 reps × 95 lb. Recorded: Attempted, 0 reps × 97.5 lb.')).toBeVisible();
+  expect(screen.getByText('Unrecorded')).toBeVisible();
+  expect(screen.getByLabelText('Set 1. Target: 8 reps × 95 lb. Recorded: Unrecorded.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Bench press,/, expanded: true }));
+  expect(screen.queryByText('Attempted')).toBeNull();
+  expect(screen.getByText('Unrecorded')).toBeVisible();
+
+  await testRouter.back('/workouts');
+  await fireEvent.press(screen.getByRole('button', { name: /^Settings, tab/ }));
+  expect(await reopened.finalizeSession({ sessionId: active.id, outcome: 'stopped' })).toMatchObject({ ok: true });
+  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  expect(await screen.findByRole('button', { name: /Active training.*Stopped/ })).toBeVisible();
 });
 
 test('a failed SQLite open gates a direct training link until the user retries', async () => {

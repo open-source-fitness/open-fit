@@ -63,6 +63,7 @@ const templates: readonly WorkoutTemplate[] = [
 const sessions: readonly WorkoutSession[] = [
   {
     id: 'upper-nov-06',
+    status: 'completed',
     title: 'Upper body',
     startedAt: '2026-11-06T17:00:00Z',
     endedAt: '2026-11-06T17:42:00Z',
@@ -92,6 +93,7 @@ const sessions: readonly WorkoutSession[] = [
   },
   {
     id: 'lower-nov-04',
+    status: 'completed',
     title: 'Lower body',
     startedAt: '2026-11-04T17:00:00Z',
     endedAt: '2026-11-04T17:35:00Z',
@@ -155,6 +157,9 @@ export function createSampleWorkoutService(): WorkoutService {
       return { ok: false, code: 'session-not-found' };
     },
     async clearSessionSet() {
+      return { ok: false, code: 'session-not-found' };
+    },
+    async finalizeSession() {
       return { ok: false, code: 'session-not-found' };
     },
     async listSessions() {
