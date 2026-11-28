@@ -120,7 +120,7 @@ test('requires a local name, then saves and reopens a template with the bundled 
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test('existing history routes show reopened sessions with outcomes and independently expandable set results', async () => {
+test('history routes retry failed reads and show reopened sessions with independently expandable set results', async () => {
   let now = '2026-11-28T15:00:00.000Z';
   const storage = createSqliteWorkoutService(
     createLocalDatabase(() => mockOpenDatabase('training.db')), mockRandomUUID, () => new Date(now),
@@ -146,7 +146,7 @@ test('existing history routes show reopened sessions with outcomes and independe
   const second = await start('second');
   await storage.saveSessionSet({
     sessionId: second.id, sessionExerciseId: second.exercises[0].id, setNumber: 1,
-    operationId: 'attempt', actualReps: 0, actualWeight: 97.5,
+    operationId: 'attempt', expectedVersion: 0, actualReps: 0, actualWeight: 97.5,
   });
   now = '2026-11-28T15:35:00.000Z';
   expect(await storage.finalizeSession({ sessionId: second.id, outcome: 'completed' })).toMatchObject({ ok: true });
@@ -154,11 +154,19 @@ test('existing history routes show reopened sessions with outcomes and independe
   const active = await start('third');
   for (const connection of connections.splice(0)) connection.close();
 
-  const reopened = service();
+  const failedReads = new Set<string>();
+  const reopened = service(undefined, sql => {
+    if (!sql.includes("WHERE status IN ('completed', 'stopped')") || failedReads.has(sql)) return;
+    failedReads.add(sql);
+    throw new Error('Workout history temporarily unavailable');
+  });
   const app = await renderRouter({
     appDir: './app',
     overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
   }, { initialUrl: '/workouts' });
+  expect(await screen.findByText('We couldn’t load this. Please try again.')).toBeVisible();
+  expect(screen.queryByText('No workouts yet.')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   const completed = await screen.findByRole('button', { name: /Afternoon training.*Completed.*25 min/ });
   const stopped = screen.getByRole('button', { name: /Morning training.*Stopped.*10 min/ });
   expect(screen.getAllByRole('button', { name: /training\./ })).toEqual([completed, stopped]);
@@ -167,6 +175,8 @@ test('existing history routes show reopened sessions with outcomes and independe
 
   await fireEvent.press(completed);
   expect(app.getPathname()).toBe(`/workouts/${second.id}`);
+  expect(await screen.findByText('We couldn’t load this. Please try again.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByText(/Completed.*25 min/)).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: /^Bench press,/, expanded: false }));
   await fireEvent.press(screen.getByRole('button', { name: /^Barbell row,/, expanded: false }));

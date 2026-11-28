@@ -75,9 +75,9 @@ const sessions: readonly WorkoutSession[] = [
         secondaryMuscles: ['Triceps'],
         equipment: { kind: 'required', name: 'Barbell' },
       }, [
-        { setNumber: 1, targetWeight: 95, targetReps: 8, actualWeight: 95, actualReps: 8 },
-        { setNumber: 2, targetWeight: 115, targetReps: 8, actualWeight: 115, actualReps: 8 },
-        { setNumber: 3, targetWeight: 115, targetReps: 8, actualWeight: 115, actualReps: 6 },
+        { setNumber: 1, targetWeight: 95, targetReps: 8, version: 0, actualWeight: 95, actualReps: 8 },
+        { setNumber: 2, targetWeight: 115, targetReps: 8, version: 0, actualWeight: 115, actualReps: 8 },
+        { setNumber: 3, targetWeight: 115, targetReps: 8, version: 0, actualWeight: 115, actualReps: 6 },
       ]),
       createSessionExercise('session-dumbbell-row', {
         catalogId: 'repdb:dumbbell-row',
@@ -86,8 +86,8 @@ const sessions: readonly WorkoutSession[] = [
         secondaryMuscles: ['Biceps'],
         equipment: { kind: 'required', name: 'Dumbbell' },
       }, [
-        { setNumber: 1, targetWeight: 35, targetReps: 10, actualWeight: 35, actualReps: 10 },
-        { setNumber: 2, targetWeight: 35, targetReps: 10, actualWeight: 35, actualReps: 10 },
+        { setNumber: 1, targetWeight: 35, targetReps: 10, version: 0, actualWeight: 35, actualReps: 10 },
+        { setNumber: 2, targetWeight: 35, targetReps: 10, version: 0, actualWeight: 35, actualReps: 10 },
       ]),
     ],
   },
@@ -105,9 +105,9 @@ const sessions: readonly WorkoutSession[] = [
         secondaryMuscles: ['Glutes'],
         equipment: { kind: 'required', name: 'Barbell' },
       }, [
-        { setNumber: 1, targetWeight: 135, targetReps: 5, actualWeight: 135, actualReps: 5 },
-        { setNumber: 2, targetWeight: 135, targetReps: 5, actualWeight: 135, actualReps: 5 },
-        { setNumber: 3, targetWeight: 135, targetReps: 5, actualWeight: 135, actualReps: 5 },
+        { setNumber: 1, targetWeight: 135, targetReps: 5, version: 0, actualWeight: 135, actualReps: 5 },
+        { setNumber: 2, targetWeight: 135, targetReps: 5, version: 0, actualWeight: 135, actualReps: 5 },
+        { setNumber: 3, targetWeight: 135, targetReps: 5, version: 0, actualWeight: 135, actualReps: 5 },
       ]),
     ],
   },

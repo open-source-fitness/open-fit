@@ -28,7 +28,7 @@ test.each(['/templates/plan', '/workouts/log'])('saved exercises remain readable
   const session: WorkoutSession = {
     status: 'completed',
     id: 'log', title: 'Log', startedAt: '2026-11-06T17:00:00Z', endedAt: '2026-11-06T17:42:00Z',
-    exercises: [createSessionExercise('session-a', editable, editable.sets.map((set) => ({ ...set, actualReps: 6, actualWeight: 95 }))), createSessionExercise('session-b', second, second.sets.map((set) => ({ ...set, actualReps: 10, actualWeight: 95 })))],
+    exercises: [createSessionExercise('session-a', editable, editable.sets.map((set) => ({ ...set, version: 0, actualReps: 6, actualWeight: 95 }))), createSessionExercise('session-b', second, second.sets.map((set) => ({ ...set, version: 0, actualReps: 10, actualWeight: 95 })))],
   };
   expect(template.exercises.map((entry) => [entry.id, entry.catalogId])).toEqual([
     ['placement-a', 'repdb:bench-press'], ['placement-b', 'repdb:bench-press'],

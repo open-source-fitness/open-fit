@@ -8,7 +8,7 @@ export interface TemplateSet {
   readonly targetReps: number;
 }
 
-export type SessionSet = TemplateSet & (
+export type SessionSet = TemplateSet & { readonly version: number } & (
   | { readonly actualWeight: number; readonly actualReps: number }
   | { readonly actualWeight: null; readonly actualReps: null }
 );
