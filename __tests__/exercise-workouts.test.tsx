@@ -50,6 +50,8 @@ test.each(['/templates/plan', '/workouts/log'])('saved exercises remain readable
     async createTemplate(content) { return { id: 'new', ...content }; },
     async updateTemplate(_id, content) { return { ...template, ...content }; },
     async updateTemplateDetails(_id, details) { return { ...template, ...details }; },
+    async startSession() { return { ok: false, code: 'storage-failure' }; },
+    async getActiveSession() { return { ok: true, session: null }; },
     async listSessions() { return [session]; }, async getSession() { return session; },
   };
   for (const saved of [(await service.getTemplate('plan'))!, (await service.getSession('log'))!]) {

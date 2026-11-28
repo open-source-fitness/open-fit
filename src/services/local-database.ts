@@ -32,6 +32,15 @@ const migrations = [
   WHERE NOT EXISTS (SELECT 1 FROM workout_templates WHERE id = receipt.template_id);
   DELETE FROM template_save_receipts
   WHERE template_id IN (SELECT id FROM deleted_workout_templates);`,
+  `CREATE TABLE workout_sessions (
+    id TEXT PRIMARY KEY NOT NULL,
+    start_operation_id TEXT NOT NULL UNIQUE,
+    template_id TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    start_snapshot TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'stopped'))
+  );
+  CREATE UNIQUE INDEX one_active_workout_session ON workout_sessions (status) WHERE status = 'active';`,
 ];
 
 export function createLocalDatabase(openConnection: () => Promise<LocalSqliteConnection>) {
