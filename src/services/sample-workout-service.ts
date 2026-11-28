@@ -151,6 +151,12 @@ export function createSampleWorkoutService(): WorkoutService {
     async getActiveSession() {
       return { ok: true, session: null };
     },
+    async saveSessionSet() {
+      return { ok: false, code: 'session-not-found' };
+    },
+    async clearSessionSet() {
+      return { ok: false, code: 'session-not-found' };
+    },
     async listSessions() {
       return sessions;
     },
