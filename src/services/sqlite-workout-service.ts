@@ -1,6 +1,6 @@
 import {
   createSessionExercise, validateTemplate,
-  type ActiveWorkoutSession, type SessionSet, type TemplateContent, type TemplateDetails, type TemplateSet,
+  type ActiveWorkoutSession, type SessionSet, type SessionSetPerformance, type TemplateContent, type TemplateDetails, type TemplateSet,
   type WorkoutSession, type WorkoutTemplate,
 } from '../models/workout';
 import type { createLocalDatabase, LocalSqliteConnection } from './local-database';
@@ -15,10 +15,8 @@ interface TemplateRow {
   content: string;
 }
 
-type ActualPerformance = { actualWeight: number; actualReps: number }
-  | { actualWeight: null; actualReps: null };
 type StartSnapshot = Pick<ActiveWorkoutSession, 'title' | 'exercises'>;
-type StoredSet = TemplateSet & ActualPerformance & { version?: number };
+type StoredSet = TemplateSet & SessionSetPerformance & { version?: number };
 type StoredSnapshot = Omit<StartSnapshot, 'exercises'> & {
   exercises: readonly (Omit<StartSnapshot['exercises'][number], 'sets'> & { sets: readonly StoredSet[] })[];
 };
@@ -124,7 +122,7 @@ export function createSqliteWorkoutService(
 
   async function mutateSessionSet(
     { sessionId, sessionExerciseId, setNumber, operationId, expectedVersion }: SessionSetInput,
-    actual: ActualPerformance,
+    actual: SessionSetPerformance,
   ): Promise<SessionSetMutationResult> {
     if (!sessionId.trim() || !sessionExerciseId.trim() || !operationId.trim()
         || !Number.isInteger(setNumber) || setNumber < 1
