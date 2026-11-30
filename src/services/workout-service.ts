@@ -25,6 +25,12 @@ export interface SaveExerciseMaximumInput {
   readonly operationId: string;
 }
 
+export interface RemoveExerciseMaximumInput {
+  readonly catalogId: CatalogExerciseId;
+  // Generate once per intended removal and reuse on retry.
+  readonly operationId: string;
+}
+
 export interface StartSessionInput {
   readonly templateId: string;
   // Generate once per intended start and reuse on every retry.
@@ -71,6 +77,7 @@ export interface WorkoutService {
   saveTemplate(input: TemplateSaveInput, context?: TemplateSaveContext): Promise<TemplateSaveResult>;
   getExerciseMaximum(catalogId: CatalogExerciseId): Promise<number | null>;
   saveExerciseMaximum(input: SaveExerciseMaximumInput): Promise<number>;
+  removeExerciseMaximum(input: RemoveExerciseMaximumInput): Promise<void>;
   startSession(input: StartSessionInput): Promise<StartSessionResult>;
   getActiveSession(): Promise<GetActiveSessionResult>;
   saveSessionSet(input: SaveSessionSetInput): Promise<SessionSetMutationResult>;

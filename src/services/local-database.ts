@@ -1,4 +1,4 @@
-type SqlParameter = string | number;
+type SqlParameter = string | number | null;
 
 export interface LocalSqliteConnection {
   execAsync(sql: string): Promise<void>;
@@ -57,6 +57,15 @@ const migrations = [
     catalog_id TEXT NOT NULL,
     pounds REAL NOT NULL CHECK (pounds > 0)
   );`,
+  `ALTER TABLE exercise_maximum_save_receipts RENAME TO previous_exercise_maximum_save_receipts;
+  CREATE TABLE exercise_maximum_save_receipts (
+    operation_id TEXT PRIMARY KEY NOT NULL,
+    catalog_id TEXT NOT NULL,
+    pounds REAL CHECK (pounds > 0)
+  );
+  INSERT INTO exercise_maximum_save_receipts (operation_id, catalog_id, pounds)
+  SELECT operation_id, catalog_id, pounds FROM previous_exercise_maximum_save_receipts;
+  DROP TABLE previous_exercise_maximum_save_receipts;`,
 ];
 
 export function createLocalDatabase(openConnection: () => Promise<LocalSqliteConnection>) {

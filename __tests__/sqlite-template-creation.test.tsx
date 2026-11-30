@@ -24,7 +24,7 @@ jest.mock('expo-sqlite', () => ({
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
 let directory: string;
 let connections: InstanceType<typeof DatabaseSync>[];
-let beforeWrite: (() => Promise<void>) | undefined;
+let beforeWrite: ((sql: string) => Promise<void>) | undefined;
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'openfit-sqlite-'));
@@ -56,7 +56,7 @@ async function mockOpenDatabase(name: string, loseSaveResponse?: () => boolean, 
       return (db.prepare(sql).get(...params) as T | undefined) ?? null;
     },
     async runAsync(sql: string, ...params: (string | number)[]) {
-      if (beforeWrite) await beforeWrite();
+      if (beforeWrite) await beforeWrite(sql);
       db.prepare(sql).run(...params);
     },
     async closeAsync() { db.close(); connections.splice(connections.indexOf(db), 1); },
@@ -894,9 +894,9 @@ test('rolls back a failed maximum refresh of multiple templates and retries the 
   });
   const change = { catalogId, pounds: 100.5, operationId: 'change' };
 
-  let writes = 0;
-  beforeWrite = async () => {
-    if (++writes === 3) throw new Error('Template refresh failed');
+  let refreshes = 0;
+  beforeWrite = async (sql) => {
+    if (sql.startsWith('UPDATE workout_templates') && ++refreshes === 2) throw new Error('Template refresh failed');
   };
   await expect(storage.saveExerciseMaximum(change)).rejects.toThrow('Template refresh failed');
   beforeWrite = undefined;
@@ -924,4 +924,187 @@ test('rejects invalid maximums without replacing the saved maximum', async () =>
       .toThrow('Enter a positive exercise maximum in pounds.');
   }
   expect(await storage.getExerciseMaximum(catalogId)).toBe(125.5);
+});
+
+test('removes a maximum and preserves exact planned pounds across reopen and re-addition', async () => {
+  const storage = service();
+  const catalogId = retiredPress.catalogId;
+  const unrelated = { ...retiredPress, id: 'other-press', catalogId: 'repdb:other-press' } as const;
+  await storage.saveExerciseMaximum({ catalogId, pounds: 120.0625, operationId: 'initial' });
+  await storage.saveExerciseMaximum({ catalogId: unrelated.catalogId, pounds: 100.5, operationId: 'other' });
+  const draft = percentagePress(80);
+  const result = await storage.saveTemplate({
+    mode: 'create',
+    content: {
+      ...draft,
+      exercises: [draft.exercises[0], { ...draft.exercises[0], id: 'repeat-press' }, unrelated],
+    },
+  });
+  if (!result.ok) throw new Error(result.code);
+  const { template } = result;
+
+  await expect(storage.removeExerciseMaximum({ catalogId, operationId: 'remove' })).resolves.toBeUndefined();
+  for (const connection of connections.splice(0)) connection.close();
+  const reopened = service();
+  const converted = [
+    { setNumber: 1, targetWeight: 100.5, targetReps: 8 },
+    { setNumber: 2, targetWeight: 96.1, targetReps: 6 },
+  ];
+  expect(await reopened.getExerciseMaximum(catalogId)).toBeNull();
+  expect(await reopened.getTemplate(template.id)).toEqual({
+    ...template,
+    exercises: template.exercises.map(exercise => exercise.catalogId === catalogId
+      ? { ...exercise, sets: converted }
+      : exercise),
+  });
+  expect(await reopened.getExerciseMaximum(unrelated.catalogId)).toBe(100.5);
+
+  await reopened.saveExerciseMaximum({ catalogId, pounds: 100, operationId: 're-add' });
+  expect((await reopened.getTemplate(template.id))?.exercises.map(exercise => exercise.sets)).toEqual([
+    [converted[0], { ...converted[1], targetPercentage: 96.1 }],
+    [converted[0], { ...converted[1], targetPercentage: 96.1 }],
+    template.exercises[2].sets,
+  ]);
+});
+
+test('removes an absent maximum without rewriting templates and records the no-op for retry', async () => {
+  const storage = service();
+  const catalogId = retiredPress.catalogId;
+  const template = await storage.createTemplate({ title: 'Press', description: '', exercises: [retiredPress] });
+  const removal = { catalogId, operationId: 'absent' };
+
+  let writes = 0;
+  beforeWrite = async () => {
+    if (++writes > 1) throw new Error('Unexpected write after recording absent removal');
+  };
+  await expect(storage.removeExerciseMaximum(removal)).resolves.toBeUndefined();
+  beforeWrite = undefined;
+  expect(await storage.getTemplate(template.id)).toEqual(template);
+
+  await storage.saveExerciseMaximum({ catalogId, pounds: 200, operationId: 'newer' });
+  await expect(storage.removeExerciseMaximum(removal)).resolves.toBeUndefined();
+  expect(await storage.getExerciseMaximum(catalogId)).toBe(200);
+  expect((await storage.getTemplate(template.id))?.exercises[0].sets[0].targetPercentage).toBe(50.3);
+});
+
+test('rolls back removal of a maximum, its template conversions, and its receipt together', async () => {
+  const storage = service();
+  const catalogId = retiredPress.catalogId;
+  await storage.saveExerciseMaximum({ catalogId, pounds: 120.0625, operationId: 'initial' });
+  for (const title of ['First press', 'Second press']) {
+    const result = await storage.saveTemplate({ mode: 'create', content: { ...percentagePress(80), title } });
+    if (!result.ok) throw new Error(result.code);
+  }
+  const original = await storage.listTemplates();
+  const removal = { catalogId, operationId: 'remove' };
+
+  let conversions = 0;
+  beforeWrite = async (sql) => {
+    if (sql.startsWith('UPDATE workout_templates') && ++conversions === 2) throw new Error('Second template conversion failed');
+  };
+  await expect(storage.removeExerciseMaximum(removal)).rejects.toThrow('Second template conversion failed');
+  beforeWrite = undefined;
+  for (const connection of connections.splice(0)) connection.close();
+
+  const reopened = service();
+  expect(await reopened.getExerciseMaximum(catalogId)).toBe(120.0625);
+  expect(await reopened.listTemplates()).toEqual(original);
+  await expect(reopened.removeExerciseMaximum(removal)).resolves.toBeUndefined();
+  expect(await reopened.getExerciseMaximum(catalogId)).toBeNull();
+  expect((await reopened.listTemplates()).map(template => template.exercises[0].sets[1])).toEqual([
+    { setNumber: 2, targetWeight: 96.1, targetReps: 6 },
+    { setNumber: 2, targetWeight: 96.1, targetReps: 6 },
+  ]);
+});
+
+test('rejects a stale percentage draft after removal and preserves the original template save receipt', async () => {
+  const storage = service();
+  const catalogId = retiredPress.catalogId;
+  await storage.saveExerciseMaximum({ catalogId, pounds: 120.0625, operationId: 'initial' });
+  const draft = { mode: 'create', content: percentagePress(80) } as const;
+  const saveContext = {};
+  const saved = await storage.saveTemplate(draft, saveContext);
+  if (!saved.ok) throw new Error(saved.code);
+  const { id } = saved.template;
+  const staleDraft = { mode: 'update', id, content: { ...saved.template, title: 'Edited press' } } as const;
+  const editContext = {};
+  await service().removeExerciseMaximum({ catalogId, operationId: 'remove' });
+
+  const converted = await storage.getTemplate(id);
+  if (!converted) throw new Error('Expected the converted template');
+  await expect(storage.saveTemplate(staleDraft, editContext)).resolves.toEqual({
+    ok: false, code: 'missing-maximum', catalogId,
+  });
+  expect(await storage.getTemplate(id)).toEqual(converted);
+  expect(await storage.saveTemplate(draft, saveContext)).toEqual(saved);
+  expect(await storage.getTemplate(id)).toEqual(converted);
+  await expect(storage.saveTemplate({
+    ...staleDraft, content: { ...staleDraft.content, exercises: converted.exercises },
+  }, editContext)).resolves.toEqual({ ok: true, template: { ...converted, title: 'Edited press' } });
+});
+
+test('replays a committed removal after a newer maximum and percentage target are saved', async () => {
+  let loseResponse = false;
+  const storage = service(() => loseResponse);
+  const catalogId = retiredPress.catalogId;
+  const removal = { catalogId, operationId: 'lost-removal' };
+  const initial = { catalogId, pounds: 120.0625, operationId: 'initial' };
+  await storage.saveExerciseMaximum(initial);
+  const draft = percentagePress(80);
+  const result = await storage.saveTemplate({ mode: 'create', content: draft });
+  if (!result.ok) throw new Error(result.code);
+
+  loseResponse = true;
+  await expect(storage.removeExerciseMaximum(removal)).rejects.toThrow('Save response lost after commit');
+  const other = service();
+  expect(await other.getExerciseMaximum(catalogId)).toBeNull();
+  expect((await other.getTemplate(result.template.id))?.exercises[0].sets[1]).toEqual({
+    setNumber: 2, targetWeight: 96.1, targetReps: 6,
+  });
+  await other.saveExerciseMaximum({ catalogId, pounds: 150, operationId: 'newer' });
+  const updated = await other.saveTemplate({
+    mode: 'update', id: result.template.id, content: draft,
+  });
+  if (!updated.ok) throw new Error(updated.code);
+  expect(updated.template.exercises[0].sets[1]).toEqual({
+    setNumber: 2, targetMode: 'percentage', targetPercentage: 80, targetWeight: 120, targetReps: 6,
+  });
+  for (const connection of connections.splice(0)) connection.close();
+
+  const reopened = service();
+  await expect(reopened.removeExerciseMaximum(removal)).resolves.toBeUndefined();
+  await expect(reopened.saveExerciseMaximum({ ...removal, pounds: 200 })).rejects.toThrow('another exercise maximum removal');
+  await expect(reopened.removeExerciseMaximum(initial)).rejects.toThrow('another exercise maximum save');
+  await expect(reopened.saveExerciseMaximum(initial)).resolves.toBe(120.0625);
+  expect(await reopened.getExerciseMaximum(catalogId)).toBe(150);
+  expect(await reopened.getTemplate(result.template.id)).toEqual(updated.template);
+});
+
+test('replays maximum save receipts written before the removal migration', async () => {
+  const catalogId = retiredPress.catalogId;
+  const save = { catalogId, pounds: 120.0625, operationId: 'original-save' };
+  const prior = new DatabaseSync(join(directory, 'training.db'));
+  try {
+    prior.exec(`
+      CREATE TABLE exercise_maximums (
+        catalog_id TEXT PRIMARY KEY NOT NULL,
+        pounds REAL NOT NULL CHECK (pounds > 0)
+      );
+      CREATE TABLE exercise_maximum_save_receipts (
+        operation_id TEXT PRIMARY KEY NOT NULL,
+        catalog_id TEXT NOT NULL,
+        pounds REAL NOT NULL CHECK (pounds > 0)
+      );
+      PRAGMA user_version = 7;
+    `);
+    prior.prepare('INSERT INTO exercise_maximums (catalog_id, pounds) VALUES (?, ?)').run(catalogId, 150);
+    prior.prepare('INSERT INTO exercise_maximum_save_receipts (operation_id, catalog_id, pounds) VALUES (?, ?, ?)')
+      .run(save.operationId, catalogId, save.pounds);
+  } finally {
+    prior.close();
+  }
+
+  const storage = service();
+  await expect(storage.saveExerciseMaximum(save)).resolves.toBe(120.0625);
+  expect(await storage.getExerciseMaximum(catalogId)).toBe(150);
 });

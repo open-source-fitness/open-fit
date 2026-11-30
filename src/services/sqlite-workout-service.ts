@@ -258,6 +258,47 @@ export function createSqliteWorkoutService(
     });
   }
 
+  // A null receipt records a removal and shares the operation ID space with saves.
+  function writeExerciseMaximum(catalogId: CatalogExerciseId, pounds: number | null, operationId: string) {
+    return database.write(async db => {
+      const receipt = await db.getFirstAsync<{ catalog_id: string; pounds: number | null }>(
+        'SELECT catalog_id, pounds FROM exercise_maximum_save_receipts WHERE operation_id = ?', operationId);
+      if (receipt) {
+        if (receipt.catalog_id !== catalogId || receipt.pounds !== pounds) {
+          const operation = receipt.pounds === null ? 'removal' : 'save';
+          throw new Error(`This operation ID belongs to another exercise maximum ${operation}.`);
+        }
+        return;
+      }
+
+      await db.runAsync('INSERT INTO exercise_maximum_save_receipts (operation_id, catalog_id, pounds) VALUES (?, ?, ?)',
+        operationId, catalogId, pounds);
+      if (pounds === null) {
+        if (await readExerciseMaximum(db, catalogId) === null) return;
+        await db.runAsync('DELETE FROM exercise_maximums WHERE catalog_id = ?', catalogId);
+      } else {
+        await db.runAsync(
+          `INSERT INTO exercise_maximums (catalog_id, pounds) VALUES (?, ?)
+           ON CONFLICT (catalog_id) DO UPDATE SET pounds = excluded.pounds`, catalogId, pounds);
+      }
+      const rows = await db.getAllAsync<Pick<TemplateRow, 'id' | 'content'>>('SELECT id, content FROM workout_templates');
+      for (const row of rows) {
+        const template = decodeTemplate(row.content);
+        if (!template.exercises.some(exercise => exercise.catalogId === catalogId)) continue;
+        const exercises = template.exercises.map(exercise => exercise.catalogId === catalogId
+          ? {
+            ...exercise,
+            sets: pounds === null
+              ? exercise.sets.map(({ setNumber, targetWeight, targetReps }) => ({ setNumber, targetWeight, targetReps }))
+              : resolveTemplateSets(exercise.sets, pounds),
+          }
+          : exercise);
+        await db.runAsync('UPDATE workout_templates SET content = ? WHERE id = ?',
+          encodeTemplate({ ...template, exercises }), row.id);
+      }
+    });
+  }
+
   return {
     listTemplates() {
       return database.read(async db => {
@@ -293,33 +334,12 @@ export function createSqliteWorkoutService(
       }
       if (!operationId.trim()) throw new Error('An exercise maximum save requires an operation ID.');
 
-      return database.write(async db => {
-        const receipt = await db.getFirstAsync<{ catalog_id: string; pounds: number }>(
-          'SELECT catalog_id, pounds FROM exercise_maximum_save_receipts WHERE operation_id = ?', operationId);
-        if (receipt) {
-          if (receipt.catalog_id !== catalogId || receipt.pounds !== pounds) {
-            throw new Error('This operation ID belongs to another exercise maximum save.');
-          }
-          return receipt.pounds;
-        }
-
-        await db.runAsync(
-          `INSERT INTO exercise_maximums (catalog_id, pounds) VALUES (?, ?)
-           ON CONFLICT (catalog_id) DO UPDATE SET pounds = excluded.pounds`, catalogId, pounds);
-        const rows = await db.getAllAsync<Pick<TemplateRow, 'id' | 'content'>>('SELECT id, content FROM workout_templates');
-        for (const row of rows) {
-          const template = decodeTemplate(row.content);
-          if (!template.exercises.some(exercise => exercise.catalogId === catalogId)) continue;
-          const exercises = template.exercises.map(exercise => exercise.catalogId === catalogId
-            ? { ...exercise, sets: resolveTemplateSets(exercise.sets, pounds) }
-            : exercise);
-          await db.runAsync('UPDATE workout_templates SET content = ? WHERE id = ?',
-            encodeTemplate({ ...template, exercises }), row.id);
-        }
-        await db.runAsync('INSERT INTO exercise_maximum_save_receipts (operation_id, catalog_id, pounds) VALUES (?, ?, ?)',
-          operationId, catalogId, pounds);
-        return pounds;
-      });
+      await writeExerciseMaximum(catalogId, pounds, operationId);
+      return pounds;
+    },
+    async removeExerciseMaximum({ catalogId, operationId }) {
+      if (!operationId.trim()) throw new Error('An exercise maximum removal requires an operation ID.');
+      await writeExerciseMaximum(catalogId, null, operationId);
     },
     deleteTemplate(id) {
       return database.write(async db => {
