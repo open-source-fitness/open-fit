@@ -130,15 +130,17 @@ The planned weight and repetition count for a set.
 _Avoid_: Goal when referring specifically to a set's targets
 
 **Fixed-weight target**:
-A target weight expressed directly as an amount of weight.
+A target weight set directly as an amount of weight. When it can be expressed
+as a percentage of the user's personal exercise maximum within 0–100%, that
+equivalent percentage describes the same fixed weight.
 
 **Personal exercise maximum**:
 The weight a user records as their maximum for one repetition of a particular
 exercise. It is the reference weight for percentage-based targets.
 
 **Percentage-based target**:
-A target weight expressed as a percentage of the user's personal maximum for that
-exercise.
+A target weight set as a percentage of the user's personal maximum for that
+exercise. Changing that maximum changes the target weight in pounds.
 
 **Recorded performance**:
 The weight and repetition count recorded for a session set, which may differ from
