@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type SetStateAction } from 'react';
 import { createTemplateExercise, validateTemplate, type TemplateContent } from '../models/workout';
 import type { CatalogExercise } from '../models/exercise';
+import { TemplateTargetConflictError } from '../services/workout-service';
 import { useWorkouts } from './workout-provider';
 import { useTemplateViewModel } from './workouts';
 
@@ -13,6 +14,7 @@ interface DraftSet {
 export interface TemplateDraft {
   title: string;
   description: string;
+  readonly targetConversionId?: string;
   exercises: readonly (Omit<TemplateContent['exercises'][number], 'sets'> & {
     readonly sets: readonly DraftSet[];
   })[];
@@ -58,6 +60,7 @@ export function useTemplateEditorViewModel(id: string) {
     return () => updateDraft(id, null);
   }, [id, isNew, updateDraft]);
   const [error, setError] = useState<string | null>(null);
+  const [targetConflict, setTargetConflict] = useState(false);
   const saving = useRef(false);
   const template = resource.state.status === 'ready' ? resource.state.data : null;
 
@@ -65,11 +68,18 @@ export function useTemplateEditorViewModel(id: string) {
     if (!template || saving.current) return;
     setDraft(toDraft(template));
     setError(null);
+    setTargetConflict(false);
   }
   function cancelEditing() {
     if (saving.current) return;
     setDraft(null);
     setError(null);
+    setTargetConflict(false);
+  }
+  function reloadSavedTemplate() {
+    if (saving.current) return;
+    cancelEditing();
+    resource.retry();
   }
   async function save() {
     if (!draft || saving.current || savingTemplate) return;
@@ -81,12 +91,18 @@ export function useTemplateEditorViewModel(id: string) {
     }
     saving.current = true;
     setError(null);
+    setTargetConflict(false);
     try {
       const saved = await saveTemplate(isNew ? null : id, content);
       setDraft(null);
       if (isNew) setCreatedId(saved.id);
-    } catch {
-      setError('Your changes couldn’t be saved. Please try again.');
+    } catch (cause) {
+      if (cause instanceof TemplateTargetConflictError) {
+        setTargetConflict(true);
+        setError(cause.message);
+      } else {
+        setError('Your changes couldn’t be saved. Please try again.');
+      }
     } finally { saving.current = false; }
   }
   async function removeTemplate() {
@@ -101,7 +117,7 @@ export function useTemplateEditorViewModel(id: string) {
   }
   const baseline = isNew ? { title: '', description: '', exercises: [] } : template ? toDraft(template) : null;
   const dirty = !!draft && !!baseline && JSON.stringify(draft) !== JSON.stringify(baseline);
-  return { ...resource, id, deleted, removeTemplate, createdId, error, dirty,
+  return { ...resource, id, deleted, removeTemplate, createdId, error, dirty, targetConflict, reloadSavedTemplate,
     ...draftEditor, startEditing, cancelEditing, save };
 }
 

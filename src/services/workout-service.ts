@@ -10,11 +10,21 @@ export type TemplateSaveInput =
 
 export type TemplateSaveResult =
   | { ok: true; template: WorkoutTemplate }
+  | { ok: false; code: 'target-conflict' }
   | { ok: false; code: 'missing-maximum'; catalogId: CatalogExerciseId };
+
+export class TemplateTargetConflictError extends Error {
+  constructor() {
+    super('A saved target changed to fixed weight while this draft was open. Reload the saved template to review the changes.');
+  }
+}
 
 export async function requireSavedTemplate(save: Promise<TemplateSaveResult>): Promise<WorkoutTemplate> {
   const result = await save;
-  if (!result.ok) throw new Error(`Save an exercise maximum for ${result.catalogId} first.`);
+  if (!result.ok) {
+    if (result.code === 'target-conflict') throw new TemplateTargetConflictError();
+    throw new Error(`Save an exercise maximum for ${result.catalogId} first.`);
+  }
   return result.template;
 }
 

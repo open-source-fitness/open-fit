@@ -120,6 +120,8 @@ export function createSessionExercise(
 
 export interface WorkoutTemplate {
   readonly createdAt?: string;
+  // Identifies the latest maximum removal that converted a target in this template.
+  readonly targetConversionId?: string;
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -186,5 +188,6 @@ export function validateTemplate(content: TemplateContent<TemplateSetInput>): Te
     });
     return { ...snapshotExercise(exercise), id: exercise.id, sets };
   });
-  return { ...details, exercises };
+  const { targetConversionId } = content;
+  return { ...details, exercises, ...(targetConversionId === undefined ? {} : { targetConversionId }) };
 }

@@ -64,6 +64,7 @@ Save one personal exercise maximum per catalog exercise on the device. A templat
 - Put the formula in a shared pure domain function. A percentage target produces pounds rounded to one decimal place, with halfway values rounded up. A positive calculation may round to zero pounds. A fixed target at or below its current maximum may derive a percentage from 0 through 100, rounded to one decimal place with the same halfway rule.
 - Allow fixed pounds above the current maximum for both existing targets and new or edited ones. Omit the derived percentage in that case. The UI follow-up gets the maximum separately and uses the ViewModel to determine the warning.
 - Template saves use the maximum read in the save transaction and recompute the derived value. Creating or changing a percentage target requires a saved maximum. If a save requires a maximum that is absent, return a typed missing-maximum result identifying the affected catalog exercise and keep the caller's draft available for correction. This also covers maximum removal while a draft is open.
+- If the maximum was removed and re-added while the draft was open, a save that could restore percentage mode returns a target conflict and retains the draft. The editor offers to reload the saved template and asks the user before discarding unsaved edits.
 
 ### Writes and handoff
 

@@ -953,6 +953,7 @@ test('removes a maximum and preserves exact planned pounds across reopen and re-
   expect(await reopened.getExerciseMaximum(catalogId)).toBeNull();
   expect(await reopened.getTemplate(template.id)).toEqual({
     ...template,
+    targetConversionId: 'remove',
     exercises: template.exercises.map(exercise => exercise.catalogId === catalogId
       ? { ...exercise, sets: converted }
       : exercise),
@@ -1062,8 +1063,10 @@ test('replays a committed removal after a newer maximum and percentage target ar
     setNumber: 2, targetWeight: 96.1, targetReps: 6,
   });
   await other.saveExerciseMaximum({ catalogId, pounds: 150, operationId: 'newer' });
+  const current = await other.getTemplate(result.template.id);
+  if (!current) throw new Error('Expected the converted template');
   const updated = await other.saveTemplate({
-    mode: 'update', id: result.template.id, content: draft,
+    mode: 'update', id: result.template.id, content: { ...draft, targetConversionId: current.targetConversionId },
   });
   if (!updated.ok) throw new Error(updated.code);
   expect(updated.template.exercises[0].sets[1]).toEqual({
@@ -1078,6 +1081,44 @@ test('replays a committed removal after a newer maximum and percentage target ar
   await expect(reopened.saveExerciseMaximum(initial)).resolves.toBe(120.0625);
   expect(await reopened.getExerciseMaximum(catalogId)).toBe(150);
   expect(await reopened.getTemplate(result.template.id)).toEqual(updated.template);
+});
+
+test('flags a stale percentage draft after removal and re-addition until the user reloads', async () => {
+  const storage = service();
+  const catalogId = retiredPress.catalogId;
+  await storage.saveExerciseMaximum({ catalogId, pounds: 100, operationId: 'initial' });
+  const original = await storage.saveTemplate({ mode: 'create', content: percentagePress(80) });
+  if (!original.ok) throw new Error(original.code);
+  const { id } = original.template;
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  await templates(storage);
+  await fireEvent.press(await screen.findByRole('button', { name: new RegExp(`^${original.template.title}`) }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Edit Template' }));
+  await storage.removeExerciseMaximum({ catalogId, operationId: 'remove' });
+  const reopened = service();
+  await reopened.saveExerciseMaximum({ catalogId, pounds: 120, operationId: 're-add' });
+  const current = await reopened.getTemplate(id);
+  if (!current) throw new Error('Expected the converted template');
+
+  await expect(reopened.saveTemplate({ mode: 'update', id, content: { ...original.template, title: 'Draft edit' } }))
+    .resolves.toEqual({ ok: false, code: 'target-conflict' });
+  expect(await reopened.getTemplate(id)).toEqual(current);
+
+  await fireEvent.changeText(screen.getByLabelText('Template title'), 'Draft edit');
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText(/A saved target changed to fixed weight/)).toBeVisible();
+  expect(screen.getByLabelText('Template title')).toHaveDisplayValue('Draft edit');
+  await fireEvent.press(screen.getByRole('button', { name: 'Reload saved template' }));
+  expect(alert).toHaveBeenLastCalledWith('Reload saved template?', expect.stringContaining('discards'), expect.any(Array));
+  await act(async () => alert.mock.calls.at(-1)?.[2]?.find(button => button.text === 'Keep editing')?.onPress?.());
+  expect(screen.getByLabelText('Template title')).toHaveDisplayValue('Draft edit');
+  await fireEvent.press(screen.getByRole('button', { name: 'Reload saved template' }));
+  await act(async () => alert.mock.calls.at(-1)?.[2]?.find(button => button.text === 'Discard and reload')?.onPress?.());
+  await fireEvent.press(await screen.findByRole('button', { name: 'Edit Template' }));
+  expect(screen.getByLabelText('Template title')).toHaveDisplayValue(current.title);
+
+  const latest = await reopened.saveTemplate({ mode: 'update', id, content: { ...current, title: 'Draft edit' } });
+  expect(latest).toEqual({ ok: true, template: { ...current, title: 'Draft edit' } });
 });
 
 test('replays maximum save receipts written before the removal migration', async () => {
