@@ -8,10 +8,11 @@ export interface TemplateSet {
   readonly targetReps: number;
 }
 
-export type SessionSet = TemplateSet & (
+export type SessionSetPerformance =
   | { readonly actualWeight: number; readonly actualReps: number }
-  | { readonly actualWeight: null; readonly actualReps: null }
-);
+  | { readonly actualWeight: null; readonly actualReps: null };
+
+export type SessionSet = TemplateSet & { readonly version: number } & SessionSetPerformance;
 
 export interface TemplateExercise extends CatalogExercise {
   readonly id: string;
@@ -85,6 +86,7 @@ export interface ActiveWorkoutSession extends WorkoutSessionSnapshot {
 }
 
 export interface WorkoutSession extends WorkoutSessionSnapshot {
+  readonly status: 'completed' | 'stopped';
   readonly endedAt: string;
 }
 
