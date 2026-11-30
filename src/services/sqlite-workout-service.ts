@@ -15,10 +15,10 @@ interface TemplateRow {
   content: string;
 }
 
-type StartSnapshot = Pick<ActiveWorkoutSession, 'title' | 'exercises'>;
+type SessionSnapshot = Pick<ActiveWorkoutSession, 'title' | 'exercises'>;
 type StoredSet = TemplateSet & SessionSetPerformance & { version?: number };
-type StoredSnapshot = Omit<StartSnapshot, 'exercises'> & {
-  exercises: readonly (Omit<StartSnapshot['exercises'][number], 'sets'> & { sets: readonly StoredSet[] })[];
+type StoredSnapshot = Omit<SessionSnapshot, 'exercises'> & {
+  exercises: readonly (Omit<SessionSnapshot['exercises'][number], 'sets'> & { sets: readonly StoredSet[] })[];
 };
 
 interface SessionRow {
@@ -27,12 +27,13 @@ interface SessionRow {
   start_snapshot: string;
 }
 
-type SavedSessionRow = SessionRow & {
+type SessionWithProgressRow = SessionRow & {
   current_snapshot: string | null;
-} & ({ status: 'active'; ended_at: null } | FinalizedSessionFields);
+};
 
-type FinalizedSessionFields = { status: WorkoutSession['status']; ended_at: string };
-type FinalizedSessionRow = SavedSessionRow & FinalizedSessionFields;
+type ActiveSessionRow = SessionWithProgressRow & { status: 'active'; ended_at: null };
+type FinalizedSessionRow = SessionWithProgressRow & { status: WorkoutSession['status']; ended_at: string };
+type SavedSessionRow = ActiveSessionRow | FinalizedSessionRow;
 
 const sessionColumns = 'id, started_at, start_snapshot, current_snapshot, status, ended_at';
 
@@ -47,7 +48,26 @@ function readSet(set: StoredSet): SessionSet {
   return { ...set, version: set.version ?? 0 };
 }
 
-function parseSnapshot(content: string): StartSnapshot {
+function replaySetMutation(
+  receipt: SessionSetReceipt,
+  input: Omit<SessionSetInput, 'operationId'>,
+  actual: SessionSetPerformance,
+): SessionSetMutationResult {
+  const saved: StoredSet = JSON.parse(receipt.set_snapshot);
+  // A versioned receipt stores the post-write version. Older receipts had no version.
+  const originalVersion = saved.version === undefined ? 0 : saved.version - 1;
+  if (receipt.session_id !== input.sessionId
+      || receipt.session_exercise_id !== input.sessionExerciseId
+      || saved.setNumber !== input.setNumber
+      || saved.actualWeight !== actual.actualWeight
+      || saved.actualReps !== actual.actualReps
+      || originalVersion !== input.expectedVersion) {
+    return { ok: false, code: 'invalid-input' };
+  }
+  return { ok: true, set: readSet(saved) };
+}
+
+function parseSnapshot(content: string): SessionSnapshot {
   const snapshot: StoredSnapshot = JSON.parse(content);
   return {
     ...snapshot,
@@ -62,16 +82,21 @@ function readSessionSnapshot(row: SessionRow, content: string) {
 }
 
 function findActiveSession(db: LocalSqliteConnection) {
-  return db.getFirstAsync<SavedSessionRow>(
+  return db.getFirstAsync<ActiveSessionRow>(
     `SELECT ${sessionColumns} FROM workout_sessions WHERE status = 'active'`);
 }
 
-function readActiveSession(row: SessionRow, content = row.start_snapshot): ActiveWorkoutSession {
-  return { ...readSessionSnapshot(row, content), status: 'active' };
+function findSession(db: LocalSqliteConnection, id: string) {
+  return db.getFirstAsync<SavedSessionRow>(
+    `SELECT ${sessionColumns} FROM workout_sessions WHERE id = ?`, id);
 }
 
-function readCurrentSession(row: SavedSessionRow): ActiveWorkoutSession {
-  return readActiveSession(row, row.current_snapshot ?? row.start_snapshot);
+function readStartResult(row: SessionRow): ActiveWorkoutSession {
+  return { ...readSessionSnapshot(row, row.start_snapshot), status: 'active' };
+}
+
+function readActiveSession(row: ActiveSessionRow): ActiveWorkoutSession {
+  return { ...readSessionSnapshot(row, row.current_snapshot ?? row.start_snapshot), status: 'active' };
 }
 
 function readFinalizedSession(row: FinalizedSessionRow): WorkoutSession {
@@ -137,18 +162,10 @@ export function createSqliteWorkoutService(
           'SELECT session_id, session_exercise_id, set_snapshot FROM session_set_receipts WHERE operation_id = ?',
           operationId);
         if (receipt) {
-          const saved: StoredSet = JSON.parse(receipt.set_snapshot);
-          const originalVersion = saved.version === undefined ? 0 : saved.version - 1;
-          if (receipt.session_id !== sessionId || receipt.session_exercise_id !== sessionExerciseId
-              || saved.setNumber !== setNumber || saved.actualWeight !== actual.actualWeight
-              || saved.actualReps !== actual.actualReps || expectedVersion !== originalVersion) {
-            return { ok: false, code: 'invalid-input' };
-          }
-          return { ok: true, set: readSet(saved) };
+          return replaySetMutation(receipt, { sessionId, sessionExerciseId, setNumber, expectedVersion }, actual);
         }
 
-        const row = await db.getFirstAsync<SavedSessionRow>(
-          `SELECT ${sessionColumns} FROM workout_sessions WHERE id = ?`, sessionId);
+        const row = await findSession(db, sessionId);
         if (!row) return { ok: false, code: 'session-not-found' };
         if (row.status !== 'active') return { ok: false, code: 'finalized-session-conflict' };
 
@@ -158,16 +175,18 @@ export function createSqliteWorkoutService(
         if (!previous) return { ok: false, code: 'set-not-found' };
         if (previous.version !== expectedVersion) return { ok: false, code: 'stale-set', set: previous };
 
-        const set: SessionSet = { ...previous, ...actual, version: previous.version + 1 };
-        const exercises = snapshot.exercises.map(placement => placement === exercise
-          ? { ...placement, sets: placement.sets.map(item => item === previous ? set : item) }
-          : placement);
+        const updatedSet: SessionSet = { ...previous, ...actual, version: previous.version + 1 };
+        const exercises = snapshot.exercises.map(placement => {
+          if (placement !== exercise) return placement;
+          const sets = placement.sets.map(set => set === previous ? updatedSet : set);
+          return { ...placement, sets };
+        });
         await db.runAsync('UPDATE workout_sessions SET current_snapshot = ? WHERE id = ?',
           JSON.stringify({ ...snapshot, exercises }), sessionId);
         await db.runAsync(
           'INSERT INTO session_set_receipts (operation_id, session_id, session_exercise_id, set_snapshot) VALUES (?, ?, ?, ?)',
-          operationId, sessionId, sessionExerciseId, JSON.stringify(set));
-        return { ok: true, set };
+          operationId, sessionId, sessionExerciseId, JSON.stringify(updatedSet));
+        return { ok: true, set: updatedSet };
       });
     } catch {
       return { ok: false, code: 'storage-failure' };
@@ -283,22 +302,23 @@ export function createSqliteWorkoutService(
             operationId);
           if (previous) {
             if (previous.template_id !== templateId) return { ok: false, code: 'invalid-input' };
-            return { ok: true, session: readActiveSession(previous) };
+            return { ok: true, session: readStartResult(previous) };
           }
 
           const active = await findActiveSession(db);
-          if (active) return { ok: false, code: 'active-session-conflict', session: readCurrentSession(active) };
+          if (active) return { ok: false, code: 'active-session-conflict', session: readActiveSession(active) };
 
           const row = await findTemplate(db, templateId);
           if (!row) return { ok: false, code: 'template-not-found' };
           const template = readTemplate(row);
           const id = newId();
           const startedAt = clock().toISOString();
-          const snapshot: StartSnapshot = {
-            title: template.title,
-            exercises: template.exercises.map(exercise => createSessionExercise(newId(), exercise,
-              exercise.sets.map(set => ({ ...set, actualWeight: null, actualReps: null, version: 0 })))),
-          };
+          const exercises = template.exercises.map(exercise => {
+            const exerciseId = newId();
+            const sets = exercise.sets.map(set => ({ ...set, actualWeight: null, actualReps: null, version: 0 }));
+            return createSessionExercise(exerciseId, exercise, sets);
+          });
+          const snapshot: SessionSnapshot = { title: template.title, exercises };
           await db.runAsync(
             `INSERT INTO workout_sessions (id, start_operation_id, template_id, started_at, start_snapshot)
              VALUES (?, ?, ?, ?, ?)`,
@@ -313,7 +333,7 @@ export function createSqliteWorkoutService(
       try {
         return await database.read(async db => {
           const active = await findActiveSession(db);
-          return { ok: true, session: active ? readCurrentSession(active) : null };
+          return { ok: true, session: active ? readActiveSession(active) : null };
         });
       } catch {
         return { ok: false, code: 'storage-failure' };
@@ -336,8 +356,7 @@ export function createSqliteWorkoutService(
       }
       try {
         return await database.write(async db => {
-          const row = await db.getFirstAsync<SavedSessionRow>(
-            `SELECT ${sessionColumns} FROM workout_sessions WHERE id = ?`, sessionId);
+          const row = await findSession(db, sessionId);
           if (!row) return { ok: false, code: 'session-not-found' };
           if (row.status === outcome) return { ok: true, session: readFinalizedSession(row) };
           if (row.status !== 'active') return { ok: false, code: 'finalized-session-conflict' };
