@@ -26,25 +26,31 @@ export type TemplateSetInput = FixedTemplateSet | (Omit<PercentageTemplateSet, '
   readonly targetWeight?: number;
 });
 
+function decimalParts(value: number) {
+  const [coefficient, exponent = '0'] = value.toString().split('e');
+  const [whole, fraction = ''] = coefficient.split('.');
+  return { digits: BigInt(whole + fraction), scale: Number(exponent) - fraction.length };
+}
+
+// Use decimal inputs exactly when deciding which side of a halfway value they fall on.
+function roundTenthsRatio(numerator: bigint, denominator: bigint, scale: number): number {
+  if (scale >= 0) numerator *= 10n ** BigInt(scale);
+  else denominator *= 10n ** BigInt(-scale);
+  const roundedTenths = (2n * numerator + denominator) / (2n * denominator);
+  return Number(`${roundedTenths}e-1`);
+}
+
 export function deriveFixedTargetPercentage(pounds: number, maximum: number): number | undefined {
   if (pounds > maximum) return undefined;
-  // Allow for floating-point error at decimal halfway values.
-  const tenths = (pounds / maximum) * 1000;
-  return Math.round(tenths + tenths * Number.EPSILON) / 10;
+  const weight = decimalParts(pounds);
+  const limit = decimalParts(maximum);
+  return roundTenthsRatio(weight.digits, limit.digits, weight.scale - limit.scale + 3);
 }
 
 // Takes a validated whole percentage and finite positive maximum.
 export function calculatePercentageTargetPounds(percentage: number, maximum: number): number {
-  // Use the entered decimal value so a halfway result stays halfway during multiplication.
-  const [coefficient, exponent = '0'] = maximum.toString().split('e');
-  const [whole, fraction = ''] = coefficient.split('.');
-  const digits = BigInt(whole + fraction) * BigInt(percentage);
-  // Convert percent-of-maximum to tenths of a pound by dividing by ten.
-  const tenthsExponent = Number(exponent) - fraction.length - 1;
-  if (tenthsExponent >= 0) return Number(`${digits}e${tenthsExponent - 1}`);
-  const divisor = 10n ** BigInt(-tenthsExponent);
-  const roundedTenths = (digits + divisor / 2n) / divisor;
-  return Number(`${roundedTenths}e-1`);
+  const limit = decimalParts(maximum);
+  return roundTenthsRatio(limit.digits * BigInt(percentage), 1n, limit.scale - 1);
 }
 
 export function resolveTemplateSets(sets: readonly TemplateSetInput[], maximum: number): TemplateSet[];

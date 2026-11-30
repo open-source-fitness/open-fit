@@ -262,7 +262,7 @@ export function createSqliteWorkoutService(
   function writeExerciseMaximum(catalogId: CatalogExerciseId, pounds: number | null, operationId: string) {
     return database.write(async db => {
       const receipt = await db.getFirstAsync<{ catalog_id: string; pounds: number | null }>(
-        'SELECT catalog_id, pounds FROM exercise_maximum_save_receipts WHERE operation_id = ?', operationId);
+        'SELECT catalog_id, pounds FROM exercise_maximum_write_receipts WHERE operation_id = ?', operationId);
       if (receipt) {
         if (receipt.catalog_id !== catalogId || receipt.pounds !== pounds) {
           const operation = receipt.pounds === null ? 'removal' : 'save';
@@ -271,7 +271,7 @@ export function createSqliteWorkoutService(
         return;
       }
 
-      await db.runAsync('INSERT INTO exercise_maximum_save_receipts (operation_id, catalog_id, pounds) VALUES (?, ?, ?)',
+      await db.runAsync('INSERT INTO exercise_maximum_write_receipts (operation_id, catalog_id, pounds) VALUES (?, ?, ?)',
         operationId, catalogId, pounds);
       if (pounds === null) {
         if (await readExerciseMaximum(db, catalogId) === null) return;

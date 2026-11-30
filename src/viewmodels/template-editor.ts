@@ -4,26 +4,43 @@ import type { CatalogExercise } from '../models/exercise';
 import { useWorkouts } from './workout-provider';
 import { useTemplateViewModel } from './workouts';
 
+interface DraftSet {
+  weight: string;
+  reps: string;
+  percentageTarget?: { percentage: number; calculatedPounds: number };
+}
+
 export interface TemplateDraft {
   title: string;
   description: string;
   exercises: readonly (Omit<TemplateContent['exercises'][number], 'sets'> & {
-    readonly sets: readonly { weight: string; reps: string }[];
+    readonly sets: readonly DraftSet[];
   })[];
 }
 
 function toDraft(template: TemplateContent): TemplateDraft {
   return { ...template, exercises: template.exercises.map((exercise) => ({ ...exercise,
-    sets: exercise.sets.map((set) => ({ weight: String(set.targetWeight), reps: String(set.targetReps) })),
+    sets: exercise.sets.map((set) => ({
+      weight: String(set.targetWeight), reps: String(set.targetReps),
+      ...(set.targetMode === 'percentage' ? {
+        percentageTarget: { percentage: set.targetPercentage, calculatedPounds: set.targetWeight },
+      } : {}),
+    })),
   })) };
 }
 
 function toContent(draft: TemplateDraft): TemplateContent {
   return validateTemplate({ ...draft, exercises: draft.exercises.map((exercise) => ({ ...exercise,
-    sets: exercise.sets.map((set, index) => ({ setNumber: index + 1,
-      targetWeight: set.weight.trim() === '' ? NaN : Number(set.weight),
-      targetReps: set.reps.trim() === '' ? NaN : Number(set.reps),
-    })),
+    sets: exercise.sets.map((set, index) => {
+      const targetWeight = set.weight.trim() === '' ? NaN : Number(set.weight);
+      const targetReps = set.reps.trim() === '' ? NaN : Number(set.reps);
+      const planned = { setNumber: index + 1, targetWeight, targetReps };
+      const percentageTarget = set.percentageTarget;
+      // Changing the pounds in the fixed-weight editor explicitly sets a fixed target.
+      return percentageTarget && targetWeight === percentageTarget.calculatedPounds
+        ? { ...planned, targetMode: 'percentage' as const, targetPercentage: percentageTarget.percentage }
+        : planned;
+    }),
   })) });
 }
 
