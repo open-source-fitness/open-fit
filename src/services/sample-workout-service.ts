@@ -145,6 +145,12 @@ export function createSampleWorkoutService(): WorkoutService {
       if (!template) throw new Error('This template couldn’t be found.');
       return updateTemplate(id, { ...template, ...details });
     },
+    async getExerciseMaximum() {
+      return null;
+    },
+    async saveExerciseMaximum() {
+      throw new Error('Exercise maximums require local storage.');
+    },
     async startSession() {
       return { ok: false, code: 'storage-failure' };
     },

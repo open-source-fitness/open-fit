@@ -1,7 +1,15 @@
 import type { ActiveWorkoutSession, SessionSet, TemplateContent, TemplateDetails, WorkoutSession, WorkoutTemplate } from '../models/workout';
+import type { CatalogExerciseId } from '../models/exercise';
 
 // One context belongs to one open draft, independent of its changing content.
 export type TemplateSaveContext = object;
+
+export interface SaveExerciseMaximumInput {
+  readonly catalogId: CatalogExerciseId;
+  readonly pounds: number;
+  // Generate once per intended save and reuse with the same inputs on retry.
+  readonly operationId: string;
+}
 
 export interface StartSessionInput {
   readonly templateId: string;
@@ -46,6 +54,8 @@ export interface WorkoutService {
   createTemplate(content: TemplateContent, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
   updateTemplate(id: string, content: TemplateContent, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
   updateTemplateDetails(id: string, details: TemplateDetails, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
+  getExerciseMaximum(catalogId: CatalogExerciseId): Promise<number | null>;
+  saveExerciseMaximum(input: SaveExerciseMaximumInput): Promise<number>;
   startSession(input: StartSessionInput): Promise<StartSessionResult>;
   getActiveSession(): Promise<GetActiveSessionResult>;
   saveSessionSet(input: SaveSessionSetInput): Promise<SessionSetMutationResult>;

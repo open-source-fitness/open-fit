@@ -2,13 +2,24 @@ import type { CatalogExercise } from './exercise';
 // Keep the existing repetition limit in the editor across the storage cutover.
 const MAX_TARGET_REPS = 2147483647;
 
-export interface TemplateSet {
+interface PlannedSet {
   readonly setNumber: number;
   readonly targetWeight: number;
   readonly targetReps: number;
 }
 
-export type SessionSet = TemplateSet & (
+export interface TemplateSet extends PlannedSet {
+  readonly targetPercentage?: number;
+}
+
+export function deriveFixedTargetPercentage(pounds: number, maximum: number): number | undefined {
+  if (pounds > maximum) return undefined;
+  // Allow for floating-point error at decimal halfway values.
+  const tenths = (pounds / maximum) * 1000;
+  return Math.round(tenths + tenths * Number.EPSILON) / 10;
+}
+
+export type SessionSet = PlannedSet & (
   | { readonly actualWeight: number; readonly actualReps: number }
   | { readonly actualWeight: null; readonly actualReps: null }
 );
@@ -110,7 +121,8 @@ export function validateTemplate(content: TemplateContent): TemplateContent {
         throw new Error(`Exercise ${index + 1}, set ${setIndex + 1}: enter a positive whole number of reps.`);
       if (set.targetReps > MAX_TARGET_REPS)
         throw new Error(`Exercise ${index + 1}, set ${setIndex + 1}: enter ${MAX_TARGET_REPS} reps or fewer.`);
-      return { ...set, setNumber: setIndex + 1 };
+      const { targetPercentage: _derived, ...planned } = set;
+      return { ...planned, setNumber: setIndex + 1 };
     });
     return createTemplateExercise(exercise.id, exercise, sets);
   });

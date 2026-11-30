@@ -48,6 +48,15 @@ const migrations = [
     session_exercise_id TEXT NOT NULL,
     set_snapshot TEXT NOT NULL
   );`,
+  `CREATE TABLE exercise_maximums (
+    catalog_id TEXT PRIMARY KEY NOT NULL,
+    pounds REAL NOT NULL CHECK (pounds > 0)
+  );
+  CREATE TABLE exercise_maximum_save_receipts (
+    operation_id TEXT PRIMARY KEY NOT NULL,
+    catalog_id TEXT NOT NULL,
+    pounds REAL NOT NULL CHECK (pounds > 0)
+  );`,
 ];
 
 export function createLocalDatabase(openConnection: () => Promise<LocalSqliteConnection>) {
