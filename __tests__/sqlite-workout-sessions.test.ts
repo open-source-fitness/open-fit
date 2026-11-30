@@ -106,6 +106,177 @@ function openWorkoutStore() {
   return { service, database };
 }
 
+async function startLegSession(service: ReturnType<typeof createSqliteWorkoutService>) {
+  const template = await service.createTemplate(plan);
+  const input = { templateId: template.id, operationId: 'start-legs' };
+  const started = await service.startSession(input);
+  if (!started.ok) throw new Error(started.code);
+  return { input, started, session: started.session };
+}
+
+test('checks, corrects, and clears a set while preserving targets and the original start response', async () => {
+  const { service } = openWorkoutStore();
+  const { input, started, session } = await startLegSession(service);
+  const set = { sessionId: session.id, sessionExerciseId: session.exercises[0].id, setNumber: 1 };
+  const attempted = { setNumber: 1, targetWeight: 45, targetReps: 10, actualWeight: 47.5, actualReps: 0 };
+
+  expect(await service.saveSessionSet({ ...set, operationId: 'check', actualWeight: 47.5, actualReps: 0 }))
+    .toEqual({ ok: true, set: attempted });
+  closeConnections();
+  const reopened = openWorkoutStore().service;
+  expect(await reopened.getActiveSession()).toMatchObject({
+    ok: true, session: { startedAt: startTime, exercises: expect.arrayContaining([
+      expect.objectContaining({ id: set.sessionExerciseId, sets: expect.arrayContaining([attempted]) }),
+    ]) },
+  });
+  expect(await reopened.startSession(input)).toEqual(started);
+
+  const corrected = { ...attempted, actualWeight: 0, actualReps: 8 };
+  expect(await reopened.saveSessionSet({ ...set, operationId: 'correct', actualWeight: 0, actualReps: 8 }))
+    .toEqual({ ok: true, set: corrected });
+  closeConnections();
+  const afterCorrection = openWorkoutStore().service;
+  const active = await afterCorrection.getActiveSession();
+  if (!active.ok || !active.session) throw new Error('Expected an active session');
+  expect(active.session.exercises[0].sets[0]).toEqual(corrected);
+  expect(await afterCorrection.startSession({ ...input, operationId: 'competing-start' }))
+    .toEqual({ ok: false, code: 'active-session-conflict', session: active.session });
+
+  expect(await afterCorrection.clearSessionSet({ ...set, operationId: 'clear' }))
+    .toEqual({ ok: true, set: session.exercises[0].sets[0] });
+  closeConnections();
+  expect(await openWorkoutStore().service.getActiveSession()).toEqual(started);
+});
+
+test('replays a lost check response after a newer correction and clear without replacing either', async () => {
+  const { service } = openWorkoutStore();
+  const { session, started } = await startLegSession(service);
+  const set = { sessionId: session.id, sessionExerciseId: session.exercises[0].id, setNumber: 1 };
+  const check = { ...set, operationId: 'check', actualWeight: 45, actualReps: 10 };
+  const checked = { ...session.exercises[0].sets[0], actualWeight: 45, actualReps: 10 };
+
+  failCommit = 'after';
+  expect(await service.saveSessionSet(check)).toEqual({ ok: false, code: 'storage-failure' });
+  closeConnections();
+  const reopened = openWorkoutStore().service;
+  const corrected = { ...checked, actualWeight: 55, actualReps: 6 };
+  expect(await reopened.getActiveSession()).toMatchObject({
+    ok: true, session: { exercises: expect.arrayContaining([
+      expect.objectContaining({ id: set.sessionExerciseId, sets: expect.arrayContaining([checked]) }),
+    ]) },
+  });
+  expect(await reopened.saveSessionSet({ ...set, operationId: 'correct', actualWeight: 55, actualReps: 6 }))
+    .toEqual({ ok: true, set: corrected });
+  expect(await reopened.saveSessionSet(check)).toEqual({ ok: true, set: checked });
+  const active = await reopened.getActiveSession();
+  if (!active.ok || !active.session) throw new Error('Expected an active session');
+  expect(active.session.exercises[0].sets[0]).toEqual(corrected);
+  expect(await reopened.saveSessionSet({ ...check, actualReps: 9 })).toEqual({ ok: false, code: 'invalid-input' });
+  expect(await reopened.saveSessionSet({ ...check, setNumber: 2 })).toEqual({ ok: false, code: 'invalid-input' });
+  expect(await reopened.clearSessionSet(check)).toEqual({ ok: false, code: 'invalid-input' });
+
+  await reopened.clearSessionSet({ ...set, operationId: 'clear' });
+  expect(await reopened.saveSessionSet(check)).toEqual({ ok: true, set: checked });
+  closeConnections();
+  expect(await openWorkoutStore().service.getActiveSession()).toEqual(started);
+});
+
+test('retries a rolled-back correction after reopening without losing the previous performance', async () => {
+  const { service } = openWorkoutStore();
+  const { session } = await startLegSession(service);
+  const set = { sessionId: session.id, sessionExerciseId: session.exercises[0].id, setNumber: 1 };
+  await service.saveSessionSet({ ...set, operationId: 'check', actualWeight: 45, actualReps: 8 });
+  const before = await service.getActiveSession();
+  const correction = { ...set, operationId: 'correction', actualWeight: 50, actualReps: 7 };
+
+  failCommit = 'before';
+  expect(await service.saveSessionSet(correction)).toEqual({ ok: false, code: 'storage-failure' });
+  closeConnections();
+  const reopened = openWorkoutStore().service;
+  expect(await reopened.getActiveSession()).toEqual(before);
+  expect(await reopened.saveSessionSet(correction)).toEqual({
+    ok: true, set: { setNumber: 1, targetWeight: 45, targetReps: 10, actualWeight: 50, actualReps: 7 },
+  });
+  closeConnections();
+  const active = await openWorkoutStore().service.getActiveSession();
+  if (!active.ok || !active.session) throw new Error('Expected an active session');
+  expect(active.session.exercises[0].sets[0]).toMatchObject({ actualWeight: 50, actualReps: 7 });
+});
+
+test('replays a lost clear response after the set was checked again', async () => {
+  const { service } = openWorkoutStore();
+  const { session, started } = await startLegSession(service);
+  const set = { sessionId: session.id, sessionExerciseId: session.exercises[0].id, setNumber: 1 };
+  const check = { ...set, operationId: 'check', actualWeight: 45, actualReps: 8 };
+  await service.saveSessionSet(check);
+
+  const clear = { ...set, operationId: 'clear' };
+  failCommit = 'after';
+  expect(await service.clearSessionSet(clear)).toEqual({ ok: false, code: 'storage-failure' });
+  closeConnections();
+  const reopened = openWorkoutStore().service;
+  expect(await reopened.getActiveSession()).toEqual(started);
+  await reopened.saveSessionSet({ ...check, operationId: 'check-again' });
+  const checkedAgain = await reopened.getActiveSession();
+  expect(checkedAgain).not.toEqual(started);
+  expect(await reopened.clearSessionSet(clear)).toEqual({ ok: true, set: session.exercises[0].sets[0] });
+  expect(await reopened.getActiveSession()).toEqual(checkedAgain);
+});
+
+test('keeps rapid writes ordered on one service and independent across SQLite connections', async () => {
+  const { service } = openWorkoutStore();
+  const { session } = await startLegSession(service);
+  const second = openWorkoutStore().service;
+  await second.getActiveSession();
+  const warmup = { sessionId: session.id, sessionExerciseId: session.exercises[0].id };
+  const working = { sessionId: session.id, sessionExerciseId: session.exercises[1].id };
+  const duplicate = { ...working, setNumber: 1, operationId: 'working', actualWeight: 135, actualReps: 5 };
+
+  const results = await Promise.all([
+    service.saveSessionSet({ ...warmup, setNumber: 1, operationId: 'warmup-1', actualWeight: 45, actualReps: 10 }),
+    second.saveSessionSet(duplicate),
+    service.saveSessionSet({ ...warmup, setNumber: 2, operationId: 'warmup-2', actualWeight: 95, actualReps: 8 }),
+    service.saveSessionSet({ ...warmup, setNumber: 1, operationId: 'correction', actualWeight: 55, actualReps: 9 }),
+    service.saveSessionSet(duplicate),
+  ]);
+  expect(results.map(result => result.ok)).toEqual([true, true, true, true, true]);
+  expect(results[4]).toEqual(results[1]);
+  closeConnections();
+  const active = await openWorkoutStore().service.getActiveSession();
+  if (!active.ok || !active.session) throw new Error('Expected an active session');
+  expect(active.session.exercises.map(exercise => exercise.sets)).toEqual([
+    [
+      { setNumber: 1, targetWeight: 45, targetReps: 10, actualWeight: 55, actualReps: 9 },
+      { setNumber: 2, targetWeight: 95, targetReps: 8, actualWeight: 95, actualReps: 8 },
+    ],
+    [{ setNumber: 1, targetWeight: 135, targetReps: 5, actualWeight: 135, actualReps: 5 }],
+  ]);
+});
+
+test('rejects invalid performance, missing sessions, and unknown sets without changing saved performance', async () => {
+  const { service } = openWorkoutStore();
+  const { session } = await startLegSession(service);
+  const set = { sessionId: session.id, sessionExerciseId: session.exercises[0].id, setNumber: 1 };
+  await service.saveSessionSet({ ...set, operationId: 'check', actualWeight: 45, actualReps: 8 });
+  const before = await service.getActiveSession();
+  const edit = { ...set, operationId: 'edit', actualWeight: 55, actualReps: 9 };
+
+  for (const invalid of [
+    { actualWeight: -0.5 }, { actualWeight: Infinity }, { actualWeight: NaN },
+    { actualReps: -1 }, { actualReps: 1.5 }, { actualReps: Infinity }, { actualReps: NaN },
+    { operationId: ' ' }, { sessionId: '' }, { sessionExerciseId: ' ' }, { setNumber: 0 }, { setNumber: 1.5 },
+  ]) {
+    expect(await service.saveSessionSet({ ...edit, ...invalid })).toEqual({ ok: false, code: 'invalid-input' });
+  }
+  expect(await service.saveSessionSet({ ...edit, sessionId: 'missing' }))
+    .toEqual({ ok: false, code: 'session-not-found' });
+  expect(await service.saveSessionSet({ ...edit, sessionExerciseId: squat.catalogId }))
+    .toEqual({ ok: false, code: 'set-not-found' });
+  expect(await service.clearSessionSet({ ...edit, setNumber: 3 }))
+    .toEqual({ ok: false, code: 'set-not-found' });
+  expect(await service.getActiveSession()).toEqual(before);
+});
+
 test('starts from the saved template and reopens its independent ordered snapshot after template changes', async () => {
   const { service } = openWorkoutStore();
   const template = await service.createTemplate(plan);
@@ -265,4 +436,41 @@ test('upgrades a version 4 database and starts a session from its preserved temp
   expect(await service.listTemplates()).toEqual([{ ...plan, id: 'earlier-plan', createdAt: '2026-10-01T00:00:00Z' }]);
   expect(await service.startSession({ templateId: 'earlier-plan', operationId: 'start-earlier-plan' }))
     .toMatchObject({ ok: true, session: { title: 'Leg day', startedAt: startTime } });
+});
+
+test('upgrades an existing version 5 active session and records its first set', async () => {
+  const previous = new DatabaseSync(file);
+  const set = { setNumber: 1, targetWeight: 45, targetReps: 10, actualWeight: null, actualReps: null };
+  const snapshot = { title: 'Earlier session', exercises: [{ ...squat, id: 'earlier-placement', sets: [set] }] };
+  try {
+    previous.exec(`
+      CREATE TABLE workout_sessions (
+        id TEXT PRIMARY KEY NOT NULL,
+        start_operation_id TEXT NOT NULL UNIQUE,
+        template_id TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        start_snapshot TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'stopped'))
+      );
+      CREATE UNIQUE INDEX one_active_workout_session ON workout_sessions (status) WHERE status = 'active';
+      PRAGMA user_version = 5;
+    `);
+    previous.prepare(`
+      INSERT INTO workout_sessions (id, start_operation_id, template_id, started_at, start_snapshot)
+      VALUES ('earlier-session', 'earlier-start', 'earlier-template', ?, ?)
+    `).run(startTime, JSON.stringify(snapshot));
+  } finally {
+    previous.close();
+  }
+
+  const { service } = openWorkoutStore();
+  const earlier = await service.getActiveSession();
+  expect(earlier).toEqual({
+    ok: true, session: { ...snapshot, id: 'earlier-session', startedAt: startTime, status: 'active' },
+  });
+  expect(await service.saveSessionSet({
+    sessionId: 'earlier-session', sessionExerciseId: 'earlier-placement',
+    setNumber: 1, operationId: 'record-earlier-set', actualWeight: 50, actualReps: 9,
+  })).toEqual({ ok: true, set: { ...set, actualWeight: 50, actualReps: 9 } });
+  expect(await service.startSession({ templateId: 'earlier-template', operationId: 'earlier-start' })).toEqual(earlier);
 });

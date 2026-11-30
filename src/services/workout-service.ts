@@ -1,4 +1,4 @@
-import type { ActiveWorkoutSession, TemplateContent, TemplateDetails, WorkoutSession, WorkoutTemplate } from '../models/workout';
+import type { ActiveWorkoutSession, SessionSet, TemplateContent, TemplateDetails, WorkoutSession, WorkoutTemplate } from '../models/workout';
 
 // One context belongs to one open draft, independent of its changing content.
 export type TemplateSaveContext = object;
@@ -21,6 +21,24 @@ export type StartSessionResult =
   | { ok: false; code: 'invalid-input' | 'template-not-found' }
   | SessionStorageFailure;
 
+export interface SessionSetInput {
+  readonly sessionId: string;
+  readonly sessionExerciseId: string;
+  readonly setNumber: number;
+  // Generate once per intended set change and reuse with the same inputs on retry.
+  readonly operationId: string;
+}
+
+export interface SaveSessionSetInput extends SessionSetInput {
+  readonly actualWeight: number;
+  readonly actualReps: number;
+}
+
+export type SessionSetMutationResult =
+  | { ok: true; set: SessionSet }
+  | { ok: false; code: 'invalid-input' | 'session-not-found' | 'set-not-found' | 'finalized-session-conflict' }
+  | SessionStorageFailure;
+
 export interface WorkoutService {
   listTemplates(): Promise<readonly WorkoutTemplate[]>;
   getTemplate(id: string): Promise<WorkoutTemplate | null>;
@@ -30,6 +48,8 @@ export interface WorkoutService {
   updateTemplateDetails(id: string, details: TemplateDetails, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
   startSession(input: StartSessionInput): Promise<StartSessionResult>;
   getActiveSession(): Promise<GetActiveSessionResult>;
+  saveSessionSet(input: SaveSessionSetInput): Promise<SessionSetMutationResult>;
+  clearSessionSet(input: SessionSetInput): Promise<SessionSetMutationResult>;
   listSessions(): Promise<readonly WorkoutSession[]>;
   getSession(id: string): Promise<WorkoutSession | null>;
 }

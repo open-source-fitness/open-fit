@@ -41,6 +41,13 @@ const migrations = [
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'stopped'))
   );
   CREATE UNIQUE INDEX one_active_workout_session ON workout_sessions (status) WHERE status = 'active';`,
+  `ALTER TABLE workout_sessions ADD COLUMN current_snapshot TEXT;
+  CREATE TABLE session_set_receipts (
+    operation_id TEXT PRIMARY KEY NOT NULL,
+    session_id TEXT NOT NULL REFERENCES workout_sessions (id),
+    session_exercise_id TEXT NOT NULL,
+    set_snapshot TEXT NOT NULL
+  );`,
 ];
 
 export function createLocalDatabase(openConnection: () => Promise<LocalSqliteConnection>) {
