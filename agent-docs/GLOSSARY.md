@@ -94,6 +94,12 @@ _Avoid_: Workout when the distinction from a workout template matters
 A workout session the user has started and can continue until they finish or
 stop it.
 
+**Completed workout session**:
+A workout session the user finished and can review in workout history.
+
+**Stopped workout session**:
+A workout session the user stopped and can review in workout history.
+
 **Session exercise**:
 A placement of a catalog exercise within a workout session, with its own identity,
 saved exercise details, and session sets. Its catalog identity is retained, and
@@ -136,4 +142,6 @@ exercise.
 
 **Recorded performance**:
 The weight and repetition count recorded for a session set, which may differ from
-its target performance. “Actual” is a synonym for these recorded values.
+its target performance. “Actual” is a synonym for these recorded values. An
+explicit count of zero reps records an attempt at the entered weight in which
+the user completed no repetition.

@@ -8,10 +8,10 @@ export interface TemplateSet {
   readonly targetReps: number;
 }
 
-export interface SessionSet extends TemplateSet {
-  readonly actualWeight: number;
-  readonly actualReps: number;
-}
+export type SessionSet = TemplateSet & (
+  | { readonly actualWeight: number; readonly actualReps: number }
+  | { readonly actualWeight: null; readonly actualReps: null }
+);
 
 export interface TemplateExercise extends CatalogExercise {
   readonly id: string;
@@ -73,12 +73,19 @@ export function validateTemplateDetails(details: TemplateDetails): TemplateDetai
 }
 
 // Session values are snapshots; editing a template must not change history.
-export interface WorkoutSession {
+interface WorkoutSessionSnapshot {
   readonly id: string;
   readonly title: string;
   readonly startedAt: string;
-  readonly endedAt: string;
   readonly exercises: readonly SessionExercise[];
+}
+
+export interface ActiveWorkoutSession extends WorkoutSessionSnapshot {
+  readonly status: 'active';
+}
+
+export interface WorkoutSession extends WorkoutSessionSnapshot {
+  readonly endedAt: string;
 }
 
 export type TemplateContent = Omit<WorkoutTemplate, 'id'>;

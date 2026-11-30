@@ -1,13 +1,52 @@
-import { validateTemplate, type TemplateContent, type TemplateDetails, type WorkoutTemplate } from '../models/workout';
+import {
+  createSessionExercise, validateTemplate,
+  type ActiveWorkoutSession, type SessionSet, type TemplateContent, type TemplateDetails, type WorkoutTemplate,
+} from '../models/workout';
 import type { createLocalDatabase, LocalSqliteConnection } from './local-database';
 import { createSampleWorkoutService } from './sample-workout-service';
-import type { TemplateSaveContext, WorkoutService } from './workout-service';
+import type { SessionSetInput, SessionSetMutationResult, TemplateSaveContext, WorkoutService } from './workout-service';
 
 interface TemplateRow {
   id: string;
   created_at: string;
   content: string;
 }
+
+type StartSnapshot = Pick<ActiveWorkoutSession, 'title' | 'exercises'>;
+
+interface SessionRow {
+  id: string;
+  started_at: string;
+  start_snapshot: string;
+}
+
+interface SavedSessionRow extends SessionRow {
+  current_snapshot: string | null;
+  status: 'active' | 'completed' | 'stopped';
+}
+
+interface SessionSetReceipt {
+  session_id: string;
+  session_exercise_id: string;
+  set_snapshot: string;
+}
+
+function readActiveSession(row: SessionRow, content = row.start_snapshot): ActiveWorkoutSession {
+  const snapshot: StartSnapshot = JSON.parse(content);
+  return { ...snapshot, id: row.id, startedAt: row.started_at, status: 'active' };
+}
+
+function findActiveSession(db: LocalSqliteConnection) {
+  return db.getFirstAsync<SavedSessionRow>(
+    "SELECT id, started_at, start_snapshot, current_snapshot, status FROM workout_sessions WHERE status = 'active'");
+}
+
+function readCurrentSession(row: SavedSessionRow): ActiveWorkoutSession {
+  return readActiveSession(row, row.current_snapshot ?? row.start_snapshot);
+}
+
+type ActualPerformance = { actualWeight: number; actualReps: number }
+  | { actualWeight: null; actualReps: null };
 
 interface SaveDraft {
   id: string;
@@ -36,9 +75,60 @@ function findTemplate(db: LocalSqliteConnection, id: string) {
 export function createSqliteWorkoutService(
   database: ReturnType<typeof createLocalDatabase>,
   newId: () => string,
+  clock: () => Date = () => new Date(),
 ): WorkoutService {
   const samples = createSampleWorkoutService();
   const drafts = new WeakMap<TemplateSaveContext, SaveDraft>();
+
+  async function mutateSessionSet(
+    { sessionId, sessionExerciseId, setNumber, operationId }: SessionSetInput,
+    actual: ActualPerformance,
+  ): Promise<SessionSetMutationResult> {
+    if (!sessionId.trim() || !sessionExerciseId.trim() || !operationId.trim()
+        || !Number.isInteger(setNumber) || setNumber < 1) {
+      return { ok: false, code: 'invalid-input' };
+    }
+
+    try {
+      return await database.write(async db => {
+        // Replay a committed mutation without changing the current set, even after finalization.
+        const receipt = await db.getFirstAsync<SessionSetReceipt>(
+          'SELECT session_id, session_exercise_id, set_snapshot FROM session_set_receipts WHERE operation_id = ?',
+          operationId);
+        if (receipt) {
+          const set: SessionSet = JSON.parse(receipt.set_snapshot);
+          if (receipt.session_id !== sessionId || receipt.session_exercise_id !== sessionExerciseId
+              || set.setNumber !== setNumber || set.actualWeight !== actual.actualWeight || set.actualReps !== actual.actualReps) {
+            return { ok: false, code: 'invalid-input' };
+          }
+          return { ok: true, set };
+        }
+
+        const row = await db.getFirstAsync<SavedSessionRow>(
+          'SELECT id, started_at, start_snapshot, current_snapshot, status FROM workout_sessions WHERE id = ?', sessionId);
+        if (!row) return { ok: false, code: 'session-not-found' };
+        if (row.status !== 'active') return { ok: false, code: 'finalized-session-conflict' };
+
+        const snapshot: StartSnapshot = JSON.parse(row.current_snapshot ?? row.start_snapshot);
+        const exercise = snapshot.exercises.find(({ id }) => id === sessionExerciseId);
+        const previous = exercise?.sets.find(set => set.setNumber === setNumber);
+        if (!previous) return { ok: false, code: 'set-not-found' };
+
+        const set: SessionSet = { ...previous, ...actual };
+        const exercises = snapshot.exercises.map(placement => placement === exercise
+          ? { ...placement, sets: placement.sets.map(item => item === previous ? set : item) }
+          : placement);
+        await db.runAsync('UPDATE workout_sessions SET current_snapshot = ? WHERE id = ?',
+          JSON.stringify({ ...snapshot, exercises }), sessionId);
+        await db.runAsync(
+          'INSERT INTO session_set_receipts (operation_id, session_id, session_exercise_id, set_snapshot) VALUES (?, ?, ?, ?)',
+          operationId, sessionId, sessionExerciseId, JSON.stringify(set));
+        return { ok: true, set };
+      });
+    } catch {
+      return { ok: false, code: 'storage-failure' };
+    }
+  }
 
   function save(change: TemplateSave, context: TemplateSaveContext) {
     const { mode } = change;
@@ -138,6 +228,63 @@ export function createSqliteWorkoutService(
         await db.runAsync('DELETE FROM workout_templates WHERE id = ?', id);
         await db.runAsync('DELETE FROM template_save_receipts WHERE template_id = ?', id);
       });
+    },
+    async startSession({ templateId, operationId }) {
+      if (!templateId.trim() || !operationId.trim()) return { ok: false, code: 'invalid-input' };
+
+      try {
+        return await database.write(async db => {
+          const previous = await db.getFirstAsync<SessionRow & { template_id: string }>(
+            'SELECT id, template_id, started_at, start_snapshot FROM workout_sessions WHERE start_operation_id = ?',
+            operationId);
+          if (previous) {
+            if (previous.template_id !== templateId) return { ok: false, code: 'invalid-input' };
+            return { ok: true, session: readActiveSession(previous) };
+          }
+
+          const active = await findActiveSession(db);
+          if (active) return { ok: false, code: 'active-session-conflict', session: readCurrentSession(active) };
+
+          const row = await findTemplate(db, templateId);
+          if (!row) return { ok: false, code: 'template-not-found' };
+          const template = readTemplate(row);
+          const id = newId();
+          const startedAt = clock().toISOString();
+          const snapshot: StartSnapshot = {
+            title: template.title,
+            exercises: template.exercises.map(exercise => createSessionExercise(newId(), exercise,
+              exercise.sets.map(set => ({ ...set, actualWeight: null, actualReps: null })))),
+          };
+          await db.runAsync(
+            `INSERT INTO workout_sessions (id, start_operation_id, template_id, started_at, start_snapshot)
+             VALUES (?, ?, ?, ?, ?)`,
+            id, operationId, templateId, startedAt, JSON.stringify(snapshot));
+          return { ok: true, session: { ...snapshot, id, startedAt, status: 'active' } };
+        });
+      } catch {
+        return { ok: false, code: 'storage-failure' };
+      }
+    },
+    async getActiveSession() {
+      try {
+        return await database.read(async db => {
+          const active = await findActiveSession(db);
+          return { ok: true, session: active ? readCurrentSession(active) : null };
+        });
+      } catch {
+        return { ok: false, code: 'storage-failure' };
+      }
+    },
+    async saveSessionSet(input) {
+      const { actualWeight, actualReps } = input;
+      if (!Number.isFinite(actualWeight) || actualWeight < 0 || !Number.isInteger(actualReps) || actualReps < 0) {
+        return { ok: false, code: 'invalid-input' };
+      }
+      // Match the JSON representation on the first response and on retry.
+      return mutateSessionSet(input, { actualWeight: actualWeight + 0, actualReps: actualReps + 0 });
+    },
+    clearSessionSet(input) {
+      return mutateSessionSet(input, { actualWeight: null, actualReps: null });
     },
     listSessions: samples.listSessions,
     getSession: samples.getSession,

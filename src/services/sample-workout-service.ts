@@ -145,6 +145,18 @@ export function createSampleWorkoutService(): WorkoutService {
       if (!template) throw new Error('This template couldn’t be found.');
       return updateTemplate(id, { ...template, ...details });
     },
+    async startSession() {
+      return { ok: false, code: 'storage-failure' };
+    },
+    async getActiveSession() {
+      return { ok: true, session: null };
+    },
+    async saveSessionSet() {
+      return { ok: false, code: 'session-not-found' };
+    },
+    async clearSessionSet() {
+      return { ok: false, code: 'session-not-found' };
+    },
     async listSessions() {
       return sessions;
     },
