@@ -1,11 +1,14 @@
 import {
-  createSessionExercise, deriveFixedTargetPercentage, validateTemplate,
+  createSessionExercise, resolveTemplateSets, validateTemplate, validateTemplateDetails,
   type ActiveWorkoutSession, type SessionSet, type TemplateContent, type TemplateDetails, type TemplateSet, type WorkoutTemplate,
 } from '../models/workout';
 import type { CatalogExerciseId } from '../models/exercise';
 import type { createLocalDatabase, LocalSqliteConnection } from './local-database';
 import { createSampleWorkoutService } from './sample-workout-service';
-import type { SessionSetInput, SessionSetMutationResult, TemplateSaveContext, WorkoutService } from './workout-service';
+import {
+  requireSavedTemplate, type SessionSetInput, type SessionSetMutationResult,
+  type TemplateSaveContext, type TemplateSaveInput, type TemplateSaveResult, type WorkoutService,
+} from './workout-service';
 
 interface TemplateRow {
   id: string;
@@ -53,34 +56,29 @@ interface SaveDraft {
   id: string;
   mode: 'create' | 'update';
   placements: Map<string, string>;
-  operation?: { id: string; content: string };
-  metadataExercises?: TemplateContent['exercises'];
+  operation?: { id: string; intent: string };
 }
 
-type TemplateSave =
-  | { mode: 'create'; content: TemplateContent }
-  | { mode: 'update'; id: string; content: TemplateContent }
-  | { mode: 'update'; id: string; details: TemplateDetails };
+type TemplateSave = TemplateSaveInput | { mode: 'update'; id: string; details: TemplateDetails };
 
 const savedPlacementId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type StoredTemplateSet = Omit<TemplateSet, 'targetWeight' | 'targetPercentage'> & {
-  targetWeight: number | { mode: 'fixed'; pounds: number; percentage?: number };
+type StoredTemplateSet = Pick<TemplateSet, 'setNumber' | 'targetReps'> & {
+  targetWeight: number | { mode: 'fixed'; pounds: number; percentage?: number }
+    | { mode: 'percentage'; pounds: number; percentage: number };
 };
 
-type StoredTemplateContent = Omit<TemplateContent, 'exercises'> & {
-  exercises: readonly (Omit<TemplateContent['exercises'][number], 'sets'> & {
-    sets: readonly StoredTemplateSet[];
-  })[];
-};
+type StoredTemplateContent = TemplateContent<StoredTemplateSet>;
 
 function decodeTemplate(payload: string): TemplateContent {
   const content: StoredTemplateContent = JSON.parse(payload);
   const exercises = content.exercises.map(exercise => ({
     ...exercise,
-    sets: exercise.sets.map((set): TemplateSet => {
-      const target = set.targetWeight;
+    sets: exercise.sets.map(({ targetWeight: target, ...set }): TemplateSet => {
       if (typeof target === 'number') return { ...set, targetWeight: target };
+      if (target.mode === 'percentage') {
+        return { ...set, targetMode: 'percentage', targetWeight: target.pounds, targetPercentage: target.percentage };
+      }
       return {
         ...set, targetWeight: target.pounds,
         ...(target.percentage === undefined ? {} : { targetPercentage: target.percentage }),
@@ -99,19 +97,14 @@ function encodeTemplate(content: TemplateContent): string {
     ...content,
     exercises: content.exercises.map(exercise => ({
       ...exercise,
-      sets: exercise.sets.map(({ targetPercentage, ...set }): StoredTemplateSet => ({
-        ...set, targetWeight: { mode: 'fixed', pounds: set.targetWeight, percentage: targetPercentage },
+      sets: exercise.sets.map(({ targetMode, targetWeight, targetPercentage, ...set }): StoredTemplateSet => ({
+        ...set, targetWeight: targetMode === 'percentage'
+          ? { mode: 'percentage', pounds: targetWeight, percentage: targetPercentage }
+          : { mode: 'fixed', pounds: targetWeight, percentage: targetPercentage },
       })),
     })),
   };
   return JSON.stringify(stored);
-}
-
-function withFixedTargetPercentages(sets: readonly TemplateSet[], maximum: number | null): TemplateSet[] {
-  return sets.map(({ targetPercentage: _previous, ...set }) => {
-    const percentage = maximum === null ? undefined : deriveFixedTargetPercentage(set.targetWeight, maximum);
-    return percentage === undefined ? set : { ...set, targetPercentage: percentage };
-  });
 }
 
 function findTemplate(db: LocalSqliteConnection, id: string) {
@@ -182,7 +175,7 @@ export function createSqliteWorkoutService(
     }
   }
 
-  function save(change: TemplateSave, context: TemplateSaveContext) {
+  function save(change: TemplateSave, context: TemplateSaveContext): Promise<TemplateSaveResult> {
     const { mode } = change;
 
     return database.write(async db => {
@@ -202,52 +195,56 @@ export function createSqliteWorkoutService(
         if (mustExist) throw new Error('This template couldn’t be found.');
       }
 
-      let content: TemplateContent;
-      if ('content' in change) {
-        content = change.content;
-      } else {
-        if (!existing) throw new Error('This template couldn’t be found.');
-        // Reuse the original exercises on retry so an intervening edit cannot change the receipt lookup.
-        draft.metadataExercises ??= readTemplate(existing).exercises;
-        const { title, description } = change.details;
-        content = { title, description, exercises: draft.metadataExercises };
-      }
-      const validated = validateTemplate(content);
-      const exercises = validated.exercises.map(exercise => {
-        const usesSavedId = mode === 'update' && savedPlacementId.test(exercise.id);
-        const savedId = placements.get(exercise.id) ?? (usesSavedId ? exercise.id : newId());
-        placements.set(exercise.id, savedId);
-        return { ...exercise, id: savedId };
+      const { title, description, exercises } = 'content' in change
+        ? validateTemplate(change.content)
+        : { ...validateTemplateDetails(change.details), exercises: null };
+      // Identity follows the entered target in each mode. Metadata edits only own the details.
+      const intent = JSON.stringify({
+        title,
+        description,
+        exercises: exercises?.map(exercise => ({
+          ...exercise,
+          sets: exercise.sets.map(set => {
+            const { targetWeight, targetPercentage, targetMode, setNumber, targetReps } = set;
+            return targetMode === 'percentage'
+              ? { setNumber, targetReps, targetMode, targetPercentage }
+              : { setNumber, targetReps, targetWeight };
+          }),
+        })),
       });
-      // A maximum refresh changes the saved percentages without changing the draft's intent.
-      const intent = JSON.stringify({ ...validated, exercises });
-      if (draft.operation?.content !== intent) draft.operation = { id: newId(), content: intent };
+      if (draft.operation?.intent !== intent) draft.operation = { id: newId(), intent };
       const operationId = draft.operation.id;
 
       if (existing) {
         const receipt = await db.getFirstAsync<{ content: string }>(
           'SELECT content FROM template_save_receipts WHERE template_id = ? AND operation_id = ?', id, operationId);
-        if (receipt) return readTemplate({ ...existing, content: receipt.content });
+        if (receipt) return { ok: true, template: readTemplate({ ...existing, content: receipt.content }) };
+      }
 
-        if (mode === 'update') {
-          const savedPlacements = new Set(readTemplate(existing).exercises.map(exercise => exercise.id));
-          if (validated.exercises.some(({ id }) => savedPlacementId.test(id) && !savedPlacements.has(id))) {
-            throw new Error('This exercise placement does not belong to this template.');
-          }
+      const savedExercises = mode === 'update' && existing ? readTemplate(existing).exercises : [];
+      if (mode === 'update' && exercises) {
+        const savedPlacements = new Set(savedExercises.map(exercise => exercise.id));
+        if (exercises.some(({ id }) => savedPlacementId.test(id) && !savedPlacements.has(id))) {
+          throw new Error('This exercise placement does not belong to this template.');
         }
       }
 
       const maximums = new Map<CatalogExerciseId, number | null>();
       const resolvedExercises = [];
-      for (const exercise of exercises) {
+      for (const exercise of exercises ?? savedExercises) {
         let maximum = maximums.get(exercise.catalogId);
         if (maximum === undefined) {
           maximum = await readExerciseMaximum(db, exercise.catalogId);
           maximums.set(exercise.catalogId, maximum);
         }
-        resolvedExercises.push({ ...exercise, sets: withFixedTargetPercentages(exercise.sets, maximum) });
+        const sets = resolveTemplateSets(exercise.sets, maximum);
+        if (!sets) return { ok: false, code: 'missing-maximum', catalogId: exercise.catalogId };
+        const usesSavedId = mode === 'update' && (!exercises || savedPlacementId.test(exercise.id));
+        const placementId = placements.get(exercise.id) ?? (usesSavedId ? exercise.id : newId());
+        placements.set(exercise.id, placementId);
+        resolvedExercises.push({ ...exercise, id: placementId, sets });
       }
-      const payload = encodeTemplate({ ...validated, exercises: resolvedExercises });
+      const payload = encodeTemplate({ title, description, exercises: resolvedExercises });
       const createdAt = existing?.created_at ?? new Date().toISOString();
       if (existing) {
         await db.runAsync('UPDATE workout_templates SET content = ? WHERE id = ?', payload, id);
@@ -257,7 +254,7 @@ export function createSqliteWorkoutService(
       }
       await db.runAsync('INSERT INTO template_save_receipts (operation_id, template_id, content) VALUES (?, ?, ?)',
         operationId, id, payload);
-      return readTemplate({ id, created_at: createdAt, content: payload });
+      return { ok: true, template: readTemplate({ id, created_at: createdAt, content: payload }) };
     });
   }
 
@@ -276,13 +273,16 @@ export function createSqliteWorkoutService(
       });
     },
     createTemplate(content, context = {}) {
-      return save({ mode: 'create', content }, context);
+      return requireSavedTemplate(save({ mode: 'create', content }, context));
     },
     updateTemplate(id, content, context = {}) {
-      return save({ mode: 'update', id, content }, context);
+      return requireSavedTemplate(save({ mode: 'update', id, content }, context));
     },
     updateTemplateDetails(id, details, context = {}) {
-      return save({ mode: 'update', id, details }, context);
+      return requireSavedTemplate(save({ mode: 'update', id, details }, context));
+    },
+    saveTemplate(input, context = {}) {
+      return save(input, context);
     },
     getExerciseMaximum(catalogId) {
       return database.read(db => readExerciseMaximum(db, catalogId));
@@ -311,7 +311,7 @@ export function createSqliteWorkoutService(
           const template = decodeTemplate(row.content);
           if (!template.exercises.some(exercise => exercise.catalogId === catalogId)) continue;
           const exercises = template.exercises.map(exercise => exercise.catalogId === catalogId
-            ? { ...exercise, sets: withFixedTargetPercentages(exercise.sets, pounds) }
+            ? { ...exercise, sets: resolveTemplateSets(exercise.sets, pounds) }
             : exercise);
           await db.runAsync('UPDATE workout_templates SET content = ? WHERE id = ?',
             encodeTemplate({ ...template, exercises }), row.id);

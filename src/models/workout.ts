@@ -8,9 +8,23 @@ interface PlannedSet {
   readonly targetReps: number;
 }
 
-export interface TemplateSet extends PlannedSet {
+interface FixedTemplateSet extends PlannedSet {
+  // Numeric callers and legacy templates default to fixed pounds.
+  readonly targetMode?: 'fixed';
   readonly targetPercentage?: number;
 }
+
+interface PercentageTemplateSet extends PlannedSet {
+  readonly targetMode: 'percentage';
+  readonly targetPercentage: number;
+}
+
+export type TemplateSet = FixedTemplateSet | PercentageTemplateSet;
+
+export type TemplateSetInput = FixedTemplateSet | (Omit<PercentageTemplateSet, 'targetWeight'> & {
+  // An optional draft preview. Saving recalculates pounds from the current maximum.
+  readonly targetWeight?: number;
+});
 
 export function deriveFixedTargetPercentage(pounds: number, maximum: number): number | undefined {
   if (pounds > maximum) return undefined;
@@ -19,14 +33,45 @@ export function deriveFixedTargetPercentage(pounds: number, maximum: number): nu
   return Math.round(tenths + tenths * Number.EPSILON) / 10;
 }
 
+// Takes a validated whole percentage and finite positive maximum.
+export function calculatePercentageTargetPounds(percentage: number, maximum: number): number {
+  // Use the entered decimal value so a halfway result stays halfway during multiplication.
+  const [coefficient, exponent = '0'] = maximum.toString().split('e');
+  const [whole, fraction = ''] = coefficient.split('.');
+  const digits = BigInt(whole + fraction) * BigInt(percentage);
+  // Convert percent-of-maximum to tenths of a pound by dividing by ten.
+  const tenthsExponent = Number(exponent) - fraction.length - 1;
+  if (tenthsExponent >= 0) return Number(`${digits}e${tenthsExponent - 1}`);
+  const divisor = 10n ** BigInt(-tenthsExponent);
+  const roundedTenths = (digits + divisor / 2n) / divisor;
+  return Number(`${roundedTenths}e-1`);
+}
+
+export function resolveTemplateSets(sets: readonly TemplateSetInput[], maximum: number): TemplateSet[];
+export function resolveTemplateSets(sets: readonly TemplateSetInput[], maximum: number | null): TemplateSet[] | null;
+export function resolveTemplateSets(sets: readonly TemplateSetInput[], maximum: number | null): TemplateSet[] | null {
+  const resolved: TemplateSet[] = [];
+  for (const set of sets) {
+    if (set.targetMode === 'percentage') {
+      if (maximum === null) return null;
+      resolved.push({ ...set, targetWeight: calculatePercentageTargetPounds(set.targetPercentage, maximum) });
+    } else {
+      const { targetPercentage: _previous, ...fixed } = set;
+      const percentage = maximum === null ? undefined : deriveFixedTargetPercentage(fixed.targetWeight, maximum);
+      resolved.push(percentage === undefined ? fixed : { ...fixed, targetPercentage: percentage });
+    }
+  }
+  return resolved;
+}
+
 export type SessionSet = PlannedSet & (
   | { readonly actualWeight: number; readonly actualReps: number }
   | { readonly actualWeight: null; readonly actualReps: null }
 );
 
-export interface TemplateExercise extends CatalogExercise {
+export interface TemplateExercise<Set = TemplateSet> extends CatalogExercise {
   readonly id: string;
-  readonly sets: readonly TemplateSet[];
+  readonly sets: readonly Set[];
 }
 
 export interface SessionExercise extends CatalogExercise {
@@ -99,14 +144,18 @@ export interface WorkoutSession extends WorkoutSessionSnapshot {
   readonly endedAt: string;
 }
 
-export type TemplateContent = Omit<WorkoutTemplate, 'id'>;
+export type TemplateContent<Set = TemplateSet> = Omit<WorkoutTemplate, 'id' | 'exercises'> & {
+  readonly exercises: readonly TemplateExercise<Set>[];
+};
 
 export function snapshotTemplate(template: WorkoutTemplate): WorkoutTemplate {
   return { ...template, exercises: template.exercises.map((exercise) =>
     createTemplateExercise(exercise.id, exercise, exercise.sets)) };
 }
 
-export function validateTemplate(content: TemplateContent): TemplateContent {
+export function validateTemplate(content: TemplateContent): TemplateContent;
+export function validateTemplate(content: TemplateContent<TemplateSetInput>): TemplateContent<TemplateSetInput>;
+export function validateTemplate(content: TemplateContent<TemplateSetInput>): TemplateContent<TemplateSetInput> {
   const details = validateTemplateDetails(content);
   if (!content.exercises.length) throw new Error('Add at least one exercise.');
   const ids = new Set<string>();
@@ -115,16 +164,21 @@ export function validateTemplate(content: TemplateContent): TemplateContent {
     ids.add(exercise.id);
     if (!exercise.sets.length) throw new Error(`Add at least one set to exercise ${index + 1}.`);
     const sets = exercise.sets.map((set, setIndex) => {
-      if (!Number.isFinite(set.targetWeight) || set.targetWeight < 0)
+      if (set.targetMode === 'percentage') {
+        if (!Number.isInteger(set.targetPercentage) || set.targetPercentage < 1 || set.targetPercentage > 100)
+          throw new Error(`Exercise ${index + 1}, set ${setIndex + 1}: enter a whole percentage from 1 to 100.`);
+      } else if (!Number.isFinite(set.targetWeight) || set.targetWeight < 0) {
         throw new Error(`Exercise ${index + 1}, set ${setIndex + 1}: enter a weight of zero or more.`);
+      }
       if (!Number.isInteger(set.targetReps) || set.targetReps < 1)
         throw new Error(`Exercise ${index + 1}, set ${setIndex + 1}: enter a positive whole number of reps.`);
       if (set.targetReps > MAX_TARGET_REPS)
         throw new Error(`Exercise ${index + 1}, set ${setIndex + 1}: enter ${MAX_TARGET_REPS} reps or fewer.`);
-      const { targetPercentage: _derived, ...planned } = set;
+      if (set.targetMode === 'percentage') return { ...set, setNumber: setIndex + 1 };
+      const { targetPercentage: _derived, targetMode: _fixed, ...planned } = set;
       return { ...planned, setNumber: setIndex + 1 };
     });
-    return createTemplateExercise(exercise.id, exercise, sets);
+    return { ...snapshotExercise(exercise), id: exercise.id, sets };
   });
   return { ...details, exercises };
 }

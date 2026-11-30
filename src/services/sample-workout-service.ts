@@ -1,5 +1,5 @@
-import { snapshotTemplate, validateTemplate, createSessionExercise, createTemplateExercise, type TemplateContent, type WorkoutSession, type WorkoutTemplate } from '../models/workout';
-import type { WorkoutService } from './workout-service';
+import { snapshotTemplate, validateTemplate, resolveTemplateSets, createSessionExercise, createTemplateExercise, type TemplateContent, type WorkoutSession, type WorkoutTemplate } from '../models/workout';
+import { requireSavedTemplate, type TemplateSaveInput, type TemplateSaveResult, type WorkoutService } from './workout-service';
 
 const templates: readonly WorkoutTemplate[] = [
   {
@@ -115,22 +115,33 @@ const sessions: readonly WorkoutSession[] = [
 export function createSampleWorkoutService(): WorkoutService {
   let savedTemplates = templates.map(snapshotTemplate);
   let nextId = 1;
-  async function updateTemplate(id: string, content: TemplateContent) {
-    if (!savedTemplates.some((value) => value.id === id)) throw new Error('This template couldn’t be found.');
-    const updated = { id, ...validateTemplate(content) };
-    savedTemplates = savedTemplates.map((value) => value.id === id ? updated : value);
-    return snapshotTemplate(updated);
+  async function saveTemplate(input: TemplateSaveInput): Promise<TemplateSaveResult> {
+    if (input.mode === 'update' && !savedTemplates.some(template => template.id === input.id)) {
+      throw new Error('This template couldn’t be found.');
+    }
+    const validated = validateTemplate(input.content);
+    const exercises = [];
+    for (const exercise of validated.exercises) {
+      const sets = resolveTemplateSets(exercise.sets, null);
+      if (!sets) return { ok: false, code: 'missing-maximum', catalogId: exercise.catalogId };
+      exercises.push({ ...exercise, sets });
+    }
+    const template = { ...validated, exercises, id: input.mode === 'create' ? `template-${nextId++}` : input.id };
+    savedTemplates = input.mode === 'create' ? [...savedTemplates, template]
+      : savedTemplates.map(value => value.id === input.id ? template : value);
+    return { ok: true, template: snapshotTemplate(template) };
+  }
+
+  function updateTemplate(id: string, content: TemplateContent) {
+    return requireSavedTemplate(saveTemplate({ mode: 'update', id, content }));
   }
   return {
     async deleteTemplate(id) {
       if (!savedTemplates.some((template) => template.id === id)) throw new Error('This template couldn’t be found.');
       savedTemplates = savedTemplates.filter((template) => template.id !== id);
     },
-    async createTemplate(content) {
-      const validated = validateTemplate(content);
-      const template = { id: `template-${nextId++}`, ...validated };
-      savedTemplates = [...savedTemplates, template];
-      return snapshotTemplate(template);
+    createTemplate(content) {
+      return requireSavedTemplate(saveTemplate({ mode: 'create', content }));
     },
     async listTemplates() {
       return savedTemplates.map(snapshotTemplate);
@@ -140,6 +151,7 @@ export function createSampleWorkoutService(): WorkoutService {
       return template ? snapshotTemplate(template) : null;
     },
     updateTemplate,
+    saveTemplate,
     async updateTemplateDetails(id, details) {
       const template = savedTemplates.find((value) => value.id === id);
       if (!template) throw new Error('This template couldn’t be found.');

@@ -50,6 +50,7 @@ test.each(['/templates/plan', '/workouts/log'])('saved exercises remain readable
     async createTemplate(content) { return { id: 'new', ...content }; },
     async updateTemplate(_id, content) { return { ...template, ...content }; },
     async updateTemplateDetails(_id, details) { return { ...template, ...details }; },
+    async saveTemplate() { throw new Error('Unexpected template save'); },
     async getExerciseMaximum() { return null; },
     async saveExerciseMaximum({ pounds }) { return pounds; },
     async startSession() { return { ok: false, code: 'storage-failure' }; },
