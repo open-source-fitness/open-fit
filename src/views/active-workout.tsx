@@ -5,10 +5,11 @@ import type { ActiveWorkoutSession } from '../models/workout';
 import { useActiveWorkout, useEndWorkout, useWorkoutElapsedTime } from '../viewmodels/active-workout';
 import { WorkoutSetRows } from './workout-set-rows';
 import { Button, Card, Copy, FormError, LinkCard, Resource, RuledList, Screen } from './ui';
+import { WorkoutClock } from './workout-clock';
 
-function WorkoutTimer({ startedAt, compact = false }: { startedAt: string; compact?: boolean }) {
-  const elapsed = useWorkoutElapsedTime(startedAt);
-  return <View accessible accessibilityLabel={elapsed.label} style={{ alignSelf: compact ? 'flex-end' : 'center' }}>
+function WorkoutTimer({ startedAt }: { startedAt: string }) {
+  const elapsed = useWorkoutElapsedTime(startedAt, useIsFocused());
+  return <View accessible accessibilityLabel={elapsed.label} style={{ alignSelf: 'center' }}>
     <Copy kind="value">{elapsed.clock}</Copy>
   </View>;
 }
@@ -85,14 +86,17 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
 
 export function ActiveExerciseScreen() {
   const { sessionId = '', exerciseId } = useLocalSearchParams<{ sessionId?: string; exerciseId?: string }>();
+  const focused = useIsFocused();
   const resource = useActiveWorkout(sessionId);
   return <Screen>
     <Resource {...resource}>{session => {
       const exercise = session?.exercises.find(({ id }) => id === exerciseId);
       if (!session || !exercise) return <WorkoutUnavailable />;
       return <>
-        <Stack.Screen options={{ title: exercise.name }} />
-        <WorkoutTimer startedAt={session.startedAt} compact />
+        <Stack.Screen options={{
+          title: exercise.name,
+          headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
+        }} />
         <Copy kind="title">{exercise.name}</Copy>
         <WorkoutSetRows sessionId={session.id} exercise={exercise} />
       </>;
