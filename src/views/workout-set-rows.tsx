@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import type { SessionExercise, SessionSet } from '../models/workout';
 import { controlRadius } from '../theme/palette';
 import { useTheme } from '../viewmodels/theme';
@@ -23,8 +23,16 @@ function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exer
     <View style={styles.header}>
       <Copy kind="heading">Set {number}</Copy>
       <Pressable accessibilityRole="checkbox" accessibilityLabel={`Record set ${number}`}
-        accessibilityState={{ checked: row.checked, disabled: !row.editable, busy: row.pending }}
-        disabled={!row.editable} onPress={() => void row.record()}
+        accessibilityHint={row.checked ? 'Uncheck to clear actual weight and reps' : undefined}
+        accessibilityState={{ checked: row.checked, disabled: !row.canToggle, busy: row.pending }}
+        disabled={!row.canToggle} onPress={() => {
+          if (row.checked) {
+            void row.clear();
+            Keyboard.dismiss();
+          } else {
+            void row.record();
+          }
+        }}
         style={({ pressed }) => [styles.checkHitArea, { opacity: pressed ? 0.6 : 1 }]}>
         <View style={[styles.check, { borderColor: row.checked ? colors.accent : colors.secondary,
           backgroundColor: row.checked ? colors.accent : colors.background }]}>
@@ -46,6 +54,7 @@ function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exer
             <TextInput
               accessibilityLabel={`Set ${number} ${label.toLowerCase()}`}
               value={row.values[field]} onChangeText={value => row.change(field, value)}
+              onBlur={() => void row.correct()}
               keyboardType={weight ? 'decimal-pad' : 'number-pad'}
               editable={row.editable} accessibilityState={{ disabled: !row.editable }}
               style={[styles.input, { color: colors.text, borderColor: colors.secondary,
