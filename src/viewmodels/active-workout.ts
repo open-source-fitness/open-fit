@@ -1,7 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { hasRecordedSets } from '../models/workout';
 import { useWorkouts } from './workout-provider';
 import { useResource } from './workouts';
 
@@ -48,19 +47,21 @@ export function useStartWorkout(templateId: string) {
   return { start, starting, error, canRetry };
 }
 
-export function useEndEmptyWorkout(sessionId: string) {
-  const { service } = useWorkouts();
+export function useEndWorkout(sessionId: string) {
+  const { service, logging } = useWorkouts();
   const pending = useRef(false);
   const [ending, setEnding] = useState(false);
-  const [discarded, setDiscarded] = useState(false);
-  const [canRetry, setCanRetry] = useState(false);
+  const [finished, setFinished] = useState<'completed' | 'discarded' | null>(null);
+  const [retryAction, setRetryAction] = useState<'complete' | 'discard' | null>(null);
+  const [failedSets, setFailedSets] = useState<{ canRetry: boolean } | null>(null);
   const [error, setError] = useState('');
 
   async function run(action: () => Promise<void>) {
-    if (pending.current) return;
+    if (pending.current || finished) return;
     pending.current = true;
     setEnding(true);
     setError('');
+    setFailedSets(null);
     try {
       await action();
     } finally {
@@ -69,36 +70,45 @@ export function useEndEmptyWorkout(sessionId: string) {
     }
   }
 
-  function check(onEmpty: () => void) {
+  function complete(onEmpty: () => void, choice?: 'retry' | 'saved') {
     return run(async () => {
-      const result = await service.getActiveSession();
-      if (!result.ok) {
-        setError('Couldn’t check the workout. Try again.');
-      } else if (result.session?.id !== sessionId) {
-        setError('This workout is no longer active.');
-      } else if (hasRecordedSets(result.session)) {
-        setError('A workout with recorded sets can’t be discarded.');
-      } else {
-        onEmpty();
-      }
+      await logging.end(sessionId, choice === 'retry', async failures => {
+        if (failures && choice !== 'saved') {
+          setFailedSets(failures);
+          return false;
+        }
+        const result = await service.finalizeSession({ sessionId, outcome: 'completed' })
+          .catch(() => ({ ok: false, code: 'storage-failure' } as const));
+        setRetryAction(!result.ok && result.code === 'storage-failure' ? 'complete' : null);
+        if (result.ok) {
+          setFinished('completed');
+          return true;
+        }
+        if (result.code === 'no-recorded-sets') onEmpty();
+        else setError('Couldn’t complete the workout.');
+        return false;
+      });
     });
   }
 
   function discard() {
     return run(async () => {
-      const result = await service.discardSession(sessionId);
-      setCanRetry(!result.ok && result.code === 'storage-failure');
-      if (result.ok) {
-        setDiscarded(true);
-      } else {
+      await logging.end(sessionId, false, async () => {
+        const result = await service.discardSession(sessionId);
+        setRetryAction(!result.ok && result.code === 'storage-failure' ? 'discard' : null);
+        if (result.ok) {
+          setFinished('discarded');
+          return true;
+        }
         setError(result.code === 'recorded-sets-conflict'
           ? 'A workout with recorded sets can’t be discarded.'
           : 'Couldn’t discard the workout.');
-      }
+        return false;
+      });
     });
   }
 
-  return { check, discard, ending, discarded, canRetry, error };
+  return { complete, discard, ending, finished, retryAction, failedSets, error };
 }
 
 export function useWorkoutElapsedTime(startedAt: string) {

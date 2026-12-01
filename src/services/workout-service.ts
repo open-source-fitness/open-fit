@@ -102,7 +102,7 @@ export interface FinalizeSessionInput {
 
 export type FinalizeSessionResult =
   | { ok: true; session: WorkoutSession }
-  | { ok: false; code: 'invalid-input' | 'session-not-found' | 'finalized-session-conflict' }
+  | { ok: false; code: 'invalid-input' | 'session-not-found' | 'finalized-session-conflict' | 'no-recorded-sets' }
   | SessionStorageFailure;
 
 export interface WorkoutService {

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type SetStateAction, type PropsWithChildren } from 'react';
 import type { TemplateContent, WorkoutTemplate } from '../models/workout';
 import type { TemplateDraft } from './template-editor';
+import { useWorkoutLogging } from './workout-logging';
 import type { TemplateSaveContext, WorkoutService } from '../services/workout-service';
 
 interface WorkoutContextValue {
@@ -8,6 +9,7 @@ interface WorkoutContextValue {
   setDraft(id: string, update: SetStateAction<TemplateDraft | null>): void;
   nextPlacementId(): string;
   service: WorkoutService;
+  logging: ReturnType<typeof useWorkoutLogging>;
   templatesVersion: number;
   savingTemplate: boolean;
   deleteTemplate(id: string): Promise<void>;
@@ -17,6 +19,7 @@ interface WorkoutContextValue {
 const WorkoutContext = createContext<WorkoutContextValue | null>(null);
 
 export function WorkoutProvider({ service, children }: PropsWithChildren<{ service: WorkoutService }>) {
+  const logging = useWorkoutLogging(service);
   const [draftRecords, setDraftRecords] = useState<Record<string, { content: TemplateDraft; context: TemplateSaveContext }>>({});
   const drafts = Object.fromEntries(Object.entries(draftRecords).map(([id, draft]) => [id, draft.content]));
   const placementNumber = useRef(0);
@@ -51,7 +54,7 @@ export function WorkoutProvider({ service, children }: PropsWithChildren<{ servi
       : service.updateTemplate(id, content, draftRecords[id]?.context)), [mutate, service, draftRecords]);
   const deleteTemplate = useCallback((id: string) => mutate(() => service.deleteTemplate(id)), [mutate, service]);
   return (
-    <WorkoutContext.Provider value={{ drafts, setDraft, nextPlacementId, service, templatesVersion, savingTemplate, saveTemplate, deleteTemplate }}>
+    <WorkoutContext.Provider value={{ drafts, setDraft, nextPlacementId, service, logging, templatesVersion, savingTemplate, saveTemplate, deleteTemplate }}>
       {children}
     </WorkoutContext.Provider>
   );

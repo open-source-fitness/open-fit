@@ -1,0 +1,78 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import type { SessionExercise, SessionSet } from '../models/workout';
+import { controlRadius } from '../theme/palette';
+import { useTheme } from '../viewmodels/theme';
+import { useWorkouts } from '../viewmodels/workout-provider';
+import { Button, Copy, FormError, RuledList } from './ui';
+
+export function WorkoutSetRows({ sessionId, exercise }: { sessionId: string; exercise: SessionExercise }) {
+  return <RuledList>
+    {exercise.sets.map(set =>
+      <WorkoutSetRow key={set.setNumber} sessionId={sessionId} exerciseId={exercise.id} set={set} />)}
+  </RuledList>;
+}
+
+function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exerciseId: string; set: SessionSet }) {
+  const { colors } = useTheme();
+  const { logging } = useWorkouts();
+  const row = logging.setRow(sessionId, exerciseId, set);
+  const number = set.setNumber;
+
+  return <View style={[styles.row, { borderBottomColor: colors.border }]}>
+    <View style={styles.header}>
+      <Copy kind="heading">Set {number}</Copy>
+      <Pressable accessibilityRole="checkbox" accessibilityLabel={`Record set ${number}`}
+        accessibilityState={{ checked: row.checked, disabled: !row.editable, busy: row.pending }}
+        disabled={!row.editable} onPress={() => void row.record()}
+        style={({ pressed }) => [styles.checkHitArea, { opacity: pressed ? 0.6 : 1 }]}>
+        <View style={[styles.check, { borderColor: row.checked ? colors.accent : colors.secondary,
+          backgroundColor: row.checked ? colors.accent : colors.background }]}>
+          {row.checked && <Ionicons name="checkmark" size={18} color={colors.onAccent} accessible={false} />}
+        </View>
+      </Pressable>
+    </View>
+    <View style={styles.values}>
+      <View style={styles.target}>
+        <Copy kind="label">Target</Copy>
+        <Copy kind="value">{`${set.targetReps} reps × ${set.targetWeight} lb`}</Copy>
+      </View>
+      <View style={styles.fields}>
+        {(['reps', 'weight'] as const).map(field => {
+          const weight = field === 'weight';
+          const label = weight ? 'Actual weight (lb)' : 'Actual reps';
+          return <View key={field} style={styles.field}>
+            <Copy kind="label">{label}</Copy>
+            <TextInput
+              accessibilityLabel={`Set ${number} ${label.toLowerCase()}`}
+              value={row.values[field]} onChangeText={value => row.change(field, value)}
+              keyboardType={weight ? 'decimal-pad' : 'number-pad'}
+              editable={row.editable} accessibilityState={{ disabled: !row.editable }}
+              style={[styles.input, { color: colors.text, borderColor: colors.secondary,
+                backgroundColor: row.editable ? colors.background : colors.surface }]}
+            />
+          </View>;
+        })}
+      </View>
+    </View>
+    {row.attempted && <Copy kind="label">Attempted</Copy>}
+    {row.pending && <Copy kind="muted">Saving set…</Copy>}
+    <FormError message={row.error} />
+    {row.retry && <Button label="Retry" accessibilityLabel={`Retry set ${number}`} onPress={() => void row.retry?.()} />}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  row: { gap: 8, paddingBottom: 12, paddingTop: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  checkHitArea: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  check: { width: 26, height: 26, borderRadius: controlRadius, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  values: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 12 },
+  target: { flexGrow: 1, flexBasis: 105, gap: 4 },
+  fields: { flexGrow: 2, flexBasis: 184, flexDirection: 'row', gap: 12 },
+  field: { flex: 1, gap: 4 },
+  input: {
+    minHeight: 44, paddingHorizontal: 8, paddingVertical: 4, borderWidth: 1,
+    borderRadius: controlRadius, fontSize: 16, fontVariant: ['tabular-nums'],
+  },
+});

@@ -2,8 +2,8 @@ import { Stack, useIsFocused, useLocalSearchParams, usePreventRemove, useRouter 
 import { useEffect } from 'react';
 import { Alert, View } from 'react-native';
 import type { ActiveWorkoutSession } from '../models/workout';
-import { useActiveWorkout, useEndEmptyWorkout, useWorkoutElapsedTime } from '../viewmodels/active-workout';
-import { PlannedSetRows } from './template-set-rows';
+import { useActiveWorkout, useEndWorkout, useWorkoutElapsedTime } from '../viewmodels/active-workout';
+import { WorkoutSetRows } from './workout-set-rows';
 import { Button, Card, Copy, FormError, LinkCard, Resource, RuledList, Screen } from './ui';
 
 function WorkoutTimer({ startedAt, compact = false }: { startedAt: string; compact?: boolean }) {
@@ -34,17 +34,21 @@ export function ActiveWorkoutScreen() {
 function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
   const router = useRouter();
   const focused = useIsFocused();
-  const model = useEndEmptyWorkout(session.id);
+  const model = useEndWorkout(session.id);
   usePreventRemove(model.ending, () => {});
   useEffect(() => {
-    if (model.discarded && focused) router.dismissTo('/templates');
-  }, [model.discarded, focused, router]);
+    if (!model.finished || !focused) return;
+    router.dismissTo('/templates');
+    if (model.finished === 'completed') {
+      router.navigate({ pathname: '/workouts/[id]', params: { id: session.id } });
+    }
+  }, [model.finished, focused, router, session.id]);
 
-  function complete() {
-    void model.check(() => Alert.alert('No recorded sets', 'Discard this workout or keep logging.', [
+  function complete(choice?: 'retry' | 'saved') {
+    void model.complete(() => Alert.alert('No recorded sets', 'Discard this workout or keep logging.', [
       { text: 'Keep logging', style: 'cancel' },
       { text: 'Discard workout', style: 'destructive', onPress: () => void model.discard() },
-    ]));
+    ]), choice);
   }
 
   return <>
@@ -56,7 +60,7 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
         <LinkCard key={exercise.id} title={exercise.name}
           detail={`${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'}`}
           onPress={() => {
-            if (model.ending || model.discarded) return;
+            if (model.ending || model.finished || model.retryAction === 'complete') return;
             router.push({ pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId: exercise.id } });
           }} />
       ))}
@@ -65,9 +69,17 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
       <Button label="Templates" disabled={model.ending} onPress={() => router.dismissTo('/templates')} />
     </View>
     <FormError message={model.error} />
-    {model.canRetry
+    {model.failedSets && <>
+      <FormError message="Some sets couldn’t be saved. Retry or complete the workout using the last saved values." />
+      {model.failedSets.canRetry &&
+        <Button label="Retry failed sets" onPress={() => complete('retry')} disabled={model.ending} />}
+      <Button label="Use last saved values" onPress={() => complete('saved')} disabled={model.ending} />
+    </>}
+    {model.retryAction === 'discard'
       ? <Button label="Retry discard" variant="danger" disabled={model.ending} onPress={() => void model.discard()} />
-      : <Button label="Complete workout" variant="primary" disabled={model.ending || model.discarded} onPress={complete} />}
+      : <Button label={model.retryAction === 'complete' ? 'Retry completion' : 'Complete workout'}
+          variant="primary" disabled={model.ending || model.finished !== null}
+          onPress={() => complete(model.retryAction === 'complete' ? 'saved' : undefined)} />}
   </>;
 }
 
@@ -82,8 +94,7 @@ export function ActiveExerciseScreen() {
         <Stack.Screen options={{ title: exercise.name }} />
         <WorkoutTimer startedAt={session.startedAt} compact />
         <Copy kind="title">{exercise.name}</Copy>
-        <Copy kind="heading">Planned sets</Copy>
-        <PlannedSetRows sets={exercise.sets} />
+        <WorkoutSetRows sessionId={session.id} exercise={exercise} />
       </>;
     }}</Resource>
   </Screen>;
