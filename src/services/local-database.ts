@@ -1,4 +1,4 @@
-type SqlParameter = string | number;
+type SqlParameter = string | number | null;
 
 export interface LocalSqliteConnection {
   execAsync(sql: string): Promise<void>;
@@ -6,6 +6,34 @@ export interface LocalSqliteConnection {
   getFirstAsync<T>(sql: string, ...params: SqlParameter[]): Promise<T | null>;
   runAsync(sql: string, ...params: SqlParameter[]): Promise<unknown>;
   closeAsync(): Promise<void>;
+}
+
+const addSessionEndTime = `ALTER TABLE workout_sessions ADD COLUMN ended_at TEXT CHECK (
+  (status = 'active' AND ended_at IS NULL) OR (status <> 'active' AND ended_at IS NOT NULL)
+);`;
+
+async function reconcileSessionAndMaximumMigrations(db: LocalSqliteConnection) {
+  const hasSessionEndTime = await db.getFirstAsync(
+    "SELECT 1 FROM pragma_table_info('workout_sessions') WHERE name = 'ended_at'");
+  if (!hasSessionEndTime) await db.execAsync(addSessionEndTime);
+
+  await db.execAsync(`CREATE TABLE IF NOT EXISTS exercise_maximums (
+    catalog_id TEXT PRIMARY KEY NOT NULL,
+    pounds REAL NOT NULL CHECK (pounds > 0)
+  );
+  CREATE TABLE IF NOT EXISTS exercise_maximum_write_receipts (
+    operation_id TEXT PRIMARY KEY NOT NULL,
+    catalog_id TEXT NOT NULL,
+    pounds REAL CHECK (pounds > 0)
+  );`);
+
+  const hasEarlyMaximumReceipts = await db.getFirstAsync(
+    "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'exercise_maximum_save_receipts'");
+  if (hasEarlyMaximumReceipts) {
+    await db.execAsync(`INSERT INTO exercise_maximum_write_receipts (operation_id, catalog_id, pounds)
+    SELECT operation_id, catalog_id, pounds FROM exercise_maximum_save_receipts;
+    DROP TABLE exercise_maximum_save_receipts;`);
+  }
 }
 
 const migrations = [
@@ -48,9 +76,10 @@ const migrations = [
     session_exercise_id TEXT NOT NULL,
     set_snapshot TEXT NOT NULL
   );`,
-  `ALTER TABLE workout_sessions ADD COLUMN ended_at TEXT CHECK (
-    (status = 'active' AND ended_at IS NULL) OR (status <> 'active' AND ended_at IS NOT NULL)
-  );`,
+  addSessionEndTime,
+  // Version 8 was used by the exercise maximums branch. Version 9 repairs both histories.
+  null,
+  reconcileSessionAndMaximumMigrations,
 ];
 
 export function createLocalDatabase(openConnection: () => Promise<LocalSqliteConnection>) {
@@ -88,9 +117,10 @@ export function createLocalDatabase(openConnection: () => Promise<LocalSqliteCon
         if (!version || version.user_version > migrations.length) {
           throw new Error('This database requires a newer version of the app.');
         }
-        for (const [index, sql] of migrations.entries()) {
+        for (const [index, migration] of migrations.entries()) {
           if (index < version.user_version) continue;
-          await db.execAsync(sql);
+          if (typeof migration === 'function') await migration(db);
+          else if (migration !== null) await db.execAsync(migration);
           await db.execAsync(`PRAGMA user_version = ${index + 1}`);
         }
       });

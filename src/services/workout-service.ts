@@ -1,7 +1,45 @@
-import type { ActiveWorkoutSession, SessionSet, TemplateContent, TemplateDetails, WorkoutSession, WorkoutTemplate } from '../models/workout';
+import type { ActiveWorkoutSession, SessionSet, TemplateContent, TemplateDetails, TemplateSetInput, WorkoutSession, WorkoutTemplate } from '../models/workout';
+import type { CatalogExerciseId } from '../models/exercise';
 
-// One context belongs to one open draft, independent of its changing content.
+// Reuse the same context on the same service for retries from an open draft.
 export type TemplateSaveContext = object;
+
+export type TemplateSaveInput =
+  | { mode: 'create'; content: TemplateContent<TemplateSetInput> }
+  | { mode: 'update'; id: string; content: TemplateContent<TemplateSetInput> };
+
+export type TemplateSaveResult =
+  | { ok: true; template: WorkoutTemplate }
+  | { ok: false; code: 'target-conflict' }
+  | { ok: false; code: 'missing-maximum'; catalogId: CatalogExerciseId };
+
+export class TemplateTargetConflictError extends Error {
+  constructor() {
+    super('A saved target changed to fixed weight while this draft was open. Reload the saved template to review the changes.');
+  }
+}
+
+export async function requireSavedTemplate(save: Promise<TemplateSaveResult>): Promise<WorkoutTemplate> {
+  const result = await save;
+  if (!result.ok) {
+    if (result.code === 'target-conflict') throw new TemplateTargetConflictError();
+    throw new Error(`Save an exercise maximum for ${result.catalogId} first.`);
+  }
+  return result.template;
+}
+
+export interface SaveExerciseMaximumInput {
+  readonly catalogId: CatalogExerciseId;
+  readonly pounds: number;
+  // Generate once per intended save and reuse with the same inputs on retry.
+  readonly operationId: string;
+}
+
+export interface RemoveExerciseMaximumInput {
+  readonly catalogId: CatalogExerciseId;
+  // Generate once per intended removal and reuse on retry.
+  readonly operationId: string;
+}
 
 export interface StartSessionInput {
   readonly templateId: string;
@@ -69,6 +107,10 @@ export interface WorkoutService {
   createTemplate(content: TemplateContent, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
   updateTemplate(id: string, content: TemplateContent, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
   updateTemplateDetails(id: string, details: TemplateDetails, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
+  saveTemplate(input: TemplateSaveInput, context?: TemplateSaveContext): Promise<TemplateSaveResult>;
+  getExerciseMaximum(catalogId: CatalogExerciseId): Promise<number | null>;
+  saveExerciseMaximum(input: SaveExerciseMaximumInput): Promise<number>;
+  removeExerciseMaximum(input: RemoveExerciseMaximumInput): Promise<void>;
   startSession(input: StartSessionInput): Promise<StartSessionResult>;
   getActiveSession(): Promise<GetActiveSessionResult>;
   saveSessionSet(input: SaveSessionSetInput): Promise<SessionSetMutationResult>;

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { TextInput, View } from 'react-native';
+import { Alert, TextInput, View } from 'react-native';
 import type { useTemplateEditorViewModel } from '../viewmodels/template-editor';
 import { controlRadius } from '../theme/palette';
 import { useTheme } from '../viewmodels/theme';
@@ -44,6 +44,12 @@ export function TemplateForm({ model }: { model: Editor }) {
     </Card>}</ReorderableExercises>
     <Button label="Add exercise" disabled={model.saving} onPress={() => router.push({ pathname: '/templates/catalog', params: { draftId: model.id } })} />
     <FormError message={model.error ?? ''} />
+    {model.targetConflict && <Button label="Reload saved template" disabled={model.saving} onPress={() => {
+      Alert.alert('Reload saved template?', 'Reloading discards the unsaved changes in this draft.', [
+        { text: 'Keep editing', style: 'cancel' },
+        { text: 'Discard and reload', style: 'destructive', onPress: model.reloadSavedTemplate },
+      ]);
+    }} />}
     <Button variant="primary" label={model.saving ? 'Saving…' : model.error ? 'Retry save' : 'Save'} disabled={model.saving} onPress={() => void model.save()} />
     <Button label="Cancel" disabled={model.saving} onPress={model.cancelEditing} />
   </>;
