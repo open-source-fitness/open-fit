@@ -32,10 +32,10 @@ function decimalParts(value: number) {
   return { digits: BigInt(whole + fraction), scale: Number(exponent) - fraction.length };
 }
 
-// Use decimal inputs exactly when deciding which side of a halfway value they fall on.
-function roundTenthsRatio(numerator: bigint, denominator: bigint, scale: number): number {
-  if (scale >= 0) numerator *= 10n ** BigInt(scale);
-  else denominator *= 10n ** BigInt(-scale);
+// Round the scaled ratio to whole tenths using exact decimal arithmetic.
+function roundRatioToTenths(numerator: bigint, denominator: bigint, tenthsScale: number): number {
+  if (tenthsScale >= 0) numerator *= 10n ** BigInt(tenthsScale);
+  else denominator *= 10n ** BigInt(-tenthsScale);
   const roundedTenths = (2n * numerator + denominator) / (2n * denominator);
   return Number(`${roundedTenths}e-1`);
 }
@@ -43,31 +43,36 @@ function roundTenthsRatio(numerator: bigint, denominator: bigint, scale: number)
 export function deriveFixedTargetPercentage(pounds: number, maximum: number): number | undefined {
   if (pounds > maximum) return undefined;
   const weight = decimalParts(pounds);
-  const limit = decimalParts(maximum);
-  return roundTenthsRatio(weight.digits, limit.digits, weight.scale - limit.scale + 3);
+  const maximumWeight = decimalParts(maximum);
+  // Multiply the weight ratio by 100 for percent and by 10 for tenths.
+  const tenthsScale = weight.scale - maximumWeight.scale + 3;
+  return roundRatioToTenths(weight.digits, maximumWeight.digits, tenthsScale);
 }
 
 // Takes a validated whole percentage and finite positive maximum.
 export function calculatePercentageTargetPounds(percentage: number, maximum: number): number {
-  const limit = decimalParts(maximum);
-  return roundTenthsRatio(limit.digits * BigInt(percentage), 1n, limit.scale - 1);
+  const maximumWeight = decimalParts(maximum);
+  // Divide by 100 for percent of the maximum and multiply by 10 for tenths.
+  return roundRatioToTenths(maximumWeight.digits * BigInt(percentage), 1n, maximumWeight.scale - 1);
 }
 
 export function resolveTemplateSets(sets: readonly TemplateSetInput[], maximum: number): TemplateSet[];
 export function resolveTemplateSets(sets: readonly TemplateSetInput[], maximum: number | null): TemplateSet[] | null;
 export function resolveTemplateSets(sets: readonly TemplateSetInput[], maximum: number | null): TemplateSet[] | null {
-  const resolved: TemplateSet[] = [];
+  const resolvedSets: TemplateSet[] = [];
   for (const set of sets) {
     if (set.targetMode === 'percentage') {
       if (maximum === null) return null;
-      resolved.push({ ...set, targetWeight: calculatePercentageTargetPounds(set.targetPercentage, maximum) });
-    } else {
-      const { targetPercentage: _previous, ...fixed } = set;
-      const percentage = maximum === null ? undefined : deriveFixedTargetPercentage(fixed.targetWeight, maximum);
-      resolved.push(percentage === undefined ? fixed : { ...fixed, targetPercentage: percentage });
+      const targetWeight = calculatePercentageTargetPounds(set.targetPercentage, maximum);
+      resolvedSets.push({ ...set, targetWeight });
+      continue;
     }
+
+    const { targetPercentage: _previous, ...fixedTarget } = set;
+    const derivedPercentage = maximum === null ? undefined : deriveFixedTargetPercentage(fixedTarget.targetWeight, maximum);
+    resolvedSets.push(derivedPercentage === undefined ? fixedTarget : { ...fixedTarget, targetPercentage: derivedPercentage });
   }
-  return resolved;
+  return resolvedSets;
 }
 
 export type SessionSetPerformance =
