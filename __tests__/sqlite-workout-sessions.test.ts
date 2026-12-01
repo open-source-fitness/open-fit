@@ -603,19 +603,26 @@ test('finalizes behind queued writes and keeps the session snapshot after templa
   expect(await reopened.getSession(restarted.session.id)).toBeNull();
 });
 
-test.each(['before', 'after'] as const)('retries a stop after a failure %s commit and reopen', async fault => {
+test.each(['before', 'after'] as const)('retries completion after a failure %s commit and reopen', async fault => {
   const { service } = openWorkoutStore();
   const { session } = await startLegSession(service);
-  const input = { sessionId: session.id, outcome: 'stopped' } as const;
+  const { id: sessionExerciseId } = session.exercises[0];
+  await service.saveSessionSet({
+    sessionId: session.id, sessionExerciseId, setNumber: 1, operationId: 'attempt',
+    expectedVersion: 0, actualWeight: 47.5, actualReps: 0,
+  });
+  const active = await service.getActiveSession();
+  if (!active.ok || !active.session) throw new Error('Expected an active session');
+  const input = { sessionId: session.id, outcome: 'completed' } as const;
   const firstEnd = now = '2026-11-28T15:05:00.000Z';
   failCommit = fault;
   expect(await service.finalizeSession(input)).toEqual({ ok: false, code: 'storage-failure' });
 
   closeConnections();
   const { service: reopened } = openWorkoutStore();
-  expect(await reopened.getActiveSession()).toEqual({ ok: true, session: fault === 'before' ? session : null });
+  expect(await reopened.getActiveSession()).toEqual({ ok: true, session: fault === 'before' ? active.session : null });
   now = '2026-11-28T15:10:00.000Z';
-  const expected = { ...session, status: 'stopped', endedAt: fault === 'before' ? now : firstEnd };
+  const expected = { ...active.session, status: 'completed', endedAt: fault === 'before' ? now : firstEnd };
   expect(await reopened.finalizeSession(input)).toEqual({ ok: true, session: expected });
   now = '2026-11-28T15:15:00.000Z';
   expect(await reopened.finalizeSession(input)).toEqual({ ok: true, session: expected });
@@ -625,12 +632,15 @@ test.each(['before', 'after'] as const)('retries a stop after a failure %s commi
   expect(await reopened.finalizeSession({ ...input, sessionId: ' ' })).toEqual({ ok: false, code: 'invalid-input' });
 });
 
-test('orders tied end times by session ID across reopen, including a completion with no recorded sets', async () => {
+test('rejects empty completion and still orders previously stopped sessions with tied end times', async () => {
   const { service } = openWorkoutStore();
   const { input, session } = await startLegSession(service);
   const ids = [session.id];
   expect(await service.finalizeSession({ sessionId: session.id, outcome: 'completed' }))
-    .toMatchObject({ ok: true, session: { status: 'completed', exercises: session.exercises } });
+    .toEqual({ ok: false, code: 'no-recorded-sets' });
+  expect(await service.getActiveSession()).toEqual({ ok: true, session });
+  expect(await service.listSessions()).toEqual([]);
+  expect(await service.finalizeSession({ sessionId: session.id, outcome: 'stopped' })).toMatchObject({ ok: true });
   for (const operationId of ['second', 'third']) {
     const next = await service.startSession({ ...input, operationId });
     if (!next.ok) throw new Error(next.code);

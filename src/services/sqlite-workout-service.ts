@@ -388,6 +388,10 @@ export function createSqliteWorkoutService(
           if (row.status === outcome) return { ok: true, session: readFinalizedSession(row) };
           if (row.status !== 'active') return { ok: false, code: 'finalized-session-conflict' };
 
+          if (outcome === 'completed' && !hasRecordedSets(readActiveSession(row))) {
+            return { ok: false, code: 'no-recorded-sets' };
+          }
+
           const endedAt = clock().toISOString();
           await db.runAsync('UPDATE workout_sessions SET status = ?, ended_at = ? WHERE id = ?', outcome, endedAt, sessionId);
           return { ok: true, session: readFinalizedSession({ ...row, status: outcome, ended_at: endedAt }) };
