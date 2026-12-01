@@ -660,6 +660,61 @@ test('reports history storage failures separately from empty history and missing
   await expect(service.getSession('missing')).resolves.toBeNull();
 });
 
+test.each([8, 9])('upgrades schema version %i and preserves workout and maximum data', async version => {
+  const prior = new DatabaseSync(file);
+  try {
+    prior.exec(`
+      CREATE TABLE workout_sessions (
+        id TEXT PRIMARY KEY NOT NULL, start_operation_id TEXT NOT NULL UNIQUE, template_id TEXT NOT NULL,
+        started_at TEXT NOT NULL, start_snapshot TEXT NOT NULL, status TEXT NOT NULL, current_snapshot TEXT,
+        ended_at TEXT CHECK ((status = 'active' AND ended_at IS NULL) OR (status <> 'active' AND ended_at IS NOT NULL))
+      );
+      INSERT INTO workout_sessions (id, start_operation_id, template_id, started_at, start_snapshot, status)
+      VALUES ('active', 'start', 'template', '2026-11-28T15:00:00Z', '{"title":"Leg day","exercises":[]}', 'active');
+      CREATE TABLE session_set_receipts (
+        operation_id TEXT PRIMARY KEY NOT NULL, session_id TEXT NOT NULL REFERENCES workout_sessions (id),
+        session_exercise_id TEXT NOT NULL, set_snapshot TEXT NOT NULL
+      );
+      PRAGMA user_version = ${version};
+    `);
+    if (version === 8) {
+      prior.exec(`
+        CREATE TABLE discarded_workout_sessions (id TEXT PRIMARY KEY NOT NULL, start_operation_id TEXT NOT NULL UNIQUE);
+        INSERT INTO discarded_workout_sessions VALUES ('discarded', 'old-start');
+      `);
+    } else {
+      prior.exec(`
+        CREATE TABLE exercise_maximums (catalog_id TEXT PRIMARY KEY NOT NULL, pounds REAL NOT NULL CHECK (pounds > 0));
+        CREATE TABLE exercise_maximum_write_receipts (
+          operation_id TEXT PRIMARY KEY NOT NULL, catalog_id TEXT NOT NULL, pounds REAL CHECK (pounds > 0)
+        );
+        INSERT INTO exercise_maximums VALUES ('repdb:squat', 180);
+        INSERT INTO exercise_maximum_write_receipts VALUES ('max', 'repdb:squat', 175);
+      `);
+    }
+  } finally {
+    prior.close();
+  }
+
+  const { service } = openWorkoutStore();
+  expect(await service.getActiveSession()).toMatchObject({ ok: true, session: { id: 'active', title: 'Leg day' } });
+  if (version === 8) {
+    expect(await service.discardSession('discarded')).toEqual({ ok: true });
+    expect(await service.startSession({ templateId: 'template', operationId: 'old-start' }))
+      .toEqual({ ok: false, code: 'discarded-session-conflict' });
+    expect(await service.getExerciseMaximum(squat.catalogId)).toBeNull();
+  } else {
+    expect(await service.saveExerciseMaximum({ catalogId: squat.catalogId, pounds: 175, operationId: 'max' })).toBe(175);
+    expect(await service.getExerciseMaximum(squat.catalogId)).toBe(180);
+  }
+  expect(await service.discardSession('active')).toEqual({ ok: true });
+
+  closeConnections();
+  const { service: reopened } = openWorkoutStore();
+  expect(await reopened.getActiveSession()).toEqual({ ok: true, session: null });
+  expect(await reopened.discardSession('active')).toEqual({ ok: true });
+});
+
 test.each(['before', 'after'] as const)('retries discard after a failure %s commit and reopen', async fault => {
   const { service } = openWorkoutStore();
   const { input, session } = await startLegSession(service);
