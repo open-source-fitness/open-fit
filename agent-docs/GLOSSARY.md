@@ -91,14 +91,16 @@ its short name.
 _Avoid_: Workout when the distinction from a workout template matters
 
 **Active workout session**:
-A workout session the user has started and can continue until they finish or
-stop it.
+A workout session the user has started and can continue. The user can complete
+it after recording at least one set or discard it while it has zero recorded sets.
 
 **Completed workout session**:
-A workout session the user finished and can review in workout history.
+A past workout session the user marked complete. It can have
+unrecorded planned sets and is available in workout history.
 
 **Stopped workout session**:
-A workout session the user stopped and can review in workout history.
+A past workout session saved with the earlier Stopped outcome. Its recorded
+performance remains available in workout history.
 
 **Session exercise**:
 A placement of a catalog exercise within a workout session, with its own identity,
