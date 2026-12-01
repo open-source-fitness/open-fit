@@ -80,6 +80,11 @@ const migrations = [
   // Version 8 was used by the exercise maximums branch. Version 9 repairs both histories.
   null,
   reconcileSessionAndMaximumMigrations,
+  // Early workout logging builds already created this table at version 8.
+  `CREATE TABLE IF NOT EXISTS discarded_workout_sessions (
+    id TEXT PRIMARY KEY NOT NULL,
+    start_operation_id TEXT NOT NULL UNIQUE
+  );`,
 ];
 
 export function createLocalDatabase(openConnection: () => Promise<LocalSqliteConnection>) {

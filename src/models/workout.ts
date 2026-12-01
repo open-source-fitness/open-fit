@@ -159,6 +159,13 @@ export interface WorkoutSession extends WorkoutSessionSnapshot {
   readonly endedAt: string;
 }
 
+export function hasRecordedSets(session: Pick<WorkoutSessionSnapshot, 'exercises'>): boolean {
+  for (const exercise of session.exercises) {
+    if (exercise.sets.some(set => set.actualReps !== null)) return true;
+  }
+  return false;
+}
+
 export type TemplateContent<Set = TemplateSet> = Omit<WorkoutTemplate, 'id' | 'exercises'> & {
   readonly exercises: readonly TemplateExercise<Set>[];
 };

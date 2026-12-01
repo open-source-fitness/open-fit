@@ -659,3 +659,120 @@ test('reports history storage failures separately from empty history and missing
   await expect(service.listSessions()).resolves.toEqual([]);
   await expect(service.getSession('missing')).resolves.toBeNull();
 });
+
+test.each([8, 9])('upgrades schema version %i and preserves workout and maximum data', async version => {
+  const prior = new DatabaseSync(file);
+  try {
+    prior.exec(`
+      CREATE TABLE workout_sessions (
+        id TEXT PRIMARY KEY NOT NULL, start_operation_id TEXT NOT NULL UNIQUE, template_id TEXT NOT NULL,
+        started_at TEXT NOT NULL, start_snapshot TEXT NOT NULL, status TEXT NOT NULL, current_snapshot TEXT,
+        ended_at TEXT CHECK ((status = 'active' AND ended_at IS NULL) OR (status <> 'active' AND ended_at IS NOT NULL))
+      );
+      INSERT INTO workout_sessions (id, start_operation_id, template_id, started_at, start_snapshot, status)
+      VALUES ('active', 'start', 'template', '2026-11-28T15:00:00Z', '{"title":"Leg day","exercises":[]}', 'active');
+      CREATE TABLE session_set_receipts (
+        operation_id TEXT PRIMARY KEY NOT NULL, session_id TEXT NOT NULL REFERENCES workout_sessions (id),
+        session_exercise_id TEXT NOT NULL, set_snapshot TEXT NOT NULL
+      );
+      PRAGMA user_version = ${version};
+    `);
+    if (version === 8) {
+      prior.exec(`
+        CREATE TABLE discarded_workout_sessions (id TEXT PRIMARY KEY NOT NULL, start_operation_id TEXT NOT NULL UNIQUE);
+        INSERT INTO discarded_workout_sessions VALUES ('discarded', 'old-start');
+      `);
+    } else {
+      prior.exec(`
+        CREATE TABLE exercise_maximums (catalog_id TEXT PRIMARY KEY NOT NULL, pounds REAL NOT NULL CHECK (pounds > 0));
+        CREATE TABLE exercise_maximum_write_receipts (
+          operation_id TEXT PRIMARY KEY NOT NULL, catalog_id TEXT NOT NULL, pounds REAL CHECK (pounds > 0)
+        );
+        INSERT INTO exercise_maximums VALUES ('repdb:squat', 180);
+        INSERT INTO exercise_maximum_write_receipts VALUES ('max', 'repdb:squat', 175);
+      `);
+    }
+  } finally {
+    prior.close();
+  }
+
+  const { service } = openWorkoutStore();
+  expect(await service.getActiveSession()).toMatchObject({ ok: true, session: { id: 'active', title: 'Leg day' } });
+  if (version === 8) {
+    expect(await service.discardSession('discarded')).toEqual({ ok: true });
+    expect(await service.startSession({ templateId: 'template', operationId: 'old-start' }))
+      .toEqual({ ok: false, code: 'discarded-session-conflict' });
+    expect(await service.getExerciseMaximum(squat.catalogId)).toBeNull();
+  } else {
+    expect(await service.saveExerciseMaximum({ catalogId: squat.catalogId, pounds: 175, operationId: 'max' })).toBe(175);
+    expect(await service.getExerciseMaximum(squat.catalogId)).toBe(180);
+  }
+  expect(await service.discardSession('active')).toEqual({ ok: true });
+
+  closeConnections();
+  const { service: reopened } = openWorkoutStore();
+  expect(await reopened.getActiveSession()).toEqual({ ok: true, session: null });
+  expect(await reopened.discardSession('active')).toEqual({ ok: true });
+});
+
+test.each(['before', 'after'] as const)('retries discard after a failure %s commit and reopen', async fault => {
+  const { service } = openWorkoutStore();
+  const { input, session } = await startLegSession(service);
+  const setInput = {
+    sessionId: session.id, sessionExerciseId: session.exercises[0].id,
+    setNumber: 1, operationId: 'record', expectedVersion: 0, actualWeight: 20, actualReps: 0,
+  };
+  expect(await service.saveSessionSet(setInput)).toMatchObject({ ok: true });
+  const clearInput = { ...setInput, operationId: 'clear', expectedVersion: 1 };
+  expect(await service.clearSessionSet(clearInput)).toMatchObject({ ok: true });
+
+  failCommit = fault;
+  expect(await service.discardSession(session.id)).toEqual({ ok: false, code: 'storage-failure' });
+  closeConnections();
+
+  const { service: reopened } = openWorkoutStore();
+  if (fault === 'before') {
+    expect(await reopened.getActiveSession()).toMatchObject({ ok: true, session: { id: session.id } });
+    expect(await reopened.clearSessionSet(clearInput)).toMatchObject({ ok: true, set: { version: 2 } });
+  } else {
+    expect(await reopened.getActiveSession()).toEqual({ ok: true, session: null });
+  }
+  expect(await reopened.discardSession(session.id)).toEqual({ ok: true });
+  expect(await reopened.getActiveSession()).toEqual({ ok: true, session: null });
+  expect(await reopened.listSessions()).toEqual([]);
+  expect(await reopened.startSession(input)).toEqual({ ok: false, code: 'discarded-session-conflict' });
+  expect(await reopened.saveSessionSet(setInput)).toEqual({ ok: false, code: 'session-not-found' });
+  expect(await reopened.clearSessionSet(clearInput)).toEqual({ ok: false, code: 'session-not-found' });
+
+  const next = await reopened.startSession({ ...input, operationId: 'new-start' });
+  expect(next).toMatchObject({ ok: true });
+  expect(await reopened.discardSession(session.id)).toEqual({ ok: true });
+  expect(await reopened.getActiveSession()).toEqual(next);
+});
+
+test('discard only removes the specified active session after committed sets settle', async () => {
+  const { service } = openWorkoutStore();
+  const { input, session: old } = await startLegSession(service);
+  const stopped = await service.finalizeSession({ sessionId: old.id, outcome: 'stopped' });
+  const next = await service.startSession({ ...input, operationId: 'start-current' });
+  if (!next.ok) throw new Error(next.code);
+  const { session } = next;
+
+  expect(await service.discardSession(' ')).toEqual({ ok: false, code: 'invalid-input' });
+  expect(await service.discardSession('missing')).toEqual({ ok: false, code: 'session-not-found' });
+  expect(await service.discardSession(old.id)).toEqual({ ok: false, code: 'finalized-session-conflict' });
+
+  const recording = service.saveSessionSet({
+    sessionId: session.id, sessionExerciseId: session.exercises[0].id, setNumber: 1,
+    operationId: 'zero-rep-attempt', expectedVersion: 0, actualWeight: 45, actualReps: 0,
+  });
+  const discarding = service.discardSession(session.id);
+  expect(await recording).toMatchObject({ ok: true });
+  expect(await discarding).toEqual({ ok: false, code: 'recorded-sets-conflict' });
+  expect(await service.getActiveSession()).toMatchObject({
+    ok: true, session: { id: session.id, exercises: [
+      { sets: [{ actualReps: 0 }, session.exercises[0].sets[1]] }, session.exercises[1],
+    ] },
+  });
+  expect(await service.listSessions()).toEqual(stopped.ok ? [stopped.session] : []);
+});
