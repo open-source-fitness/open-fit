@@ -45,6 +45,7 @@ export function useWorkoutLogging(service: WorkoutService) {
   // Commands need the latest row immediately, before React renders another press.
   const current = useRef(new Map<string, LoggingRow>());
   const ending = useRef(new Set<string>());
+  const [endingWorkout, setEndingWorkout] = useState(false);
   const [rows, setRows] = useState<ReadonlyMap<string, LoggingRow>>(current.current);
 
   function update(row: LoggingRow) {
@@ -197,6 +198,7 @@ export function useWorkoutLogging(service: WorkoutService) {
   async function end(sessionId: string, retryFailed: boolean, action: (failures: { canRetry: boolean } | null) => Promise<boolean>) {
     if (ending.current.has(sessionId)) return;
     ending.current.add(sessionId);
+    setEndingWorkout(true);
     try {
       await Promise.all(sessionRows(sessionId).map(row =>
         row.write.status === 'pending' ? row.write.done : retryFailed ? retryRow(row) : undefined));
@@ -211,6 +213,7 @@ export function useWorkoutLogging(service: WorkoutService) {
       }
     } finally {
       ending.current.delete(sessionId);
+      setEndingWorkout(ending.current.size > 0);
     }
   }
 
@@ -233,5 +236,5 @@ export function useWorkoutLogging(service: WorkoutService) {
     };
   }
 
-  return { setRow, end };
+  return { setRow, end, endingWorkout, hasPendingEnd: () => ending.current.size > 0 };
 }

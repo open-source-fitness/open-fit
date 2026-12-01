@@ -36,6 +36,7 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
   const router = useRouter();
   const focused = useIsFocused();
   const model = useEndWorkout(session.id);
+  const exerciseLinksDisabled = model.ending || model.finished !== null || model.retryAction === 'complete';
   usePreventRemove(model.ending, () => {});
   useEffect(() => {
     if (!model.finished || !focused) return;
@@ -60,10 +61,10 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
       {session.exercises.map(exercise => (
         <LinkCard key={exercise.id} title={exercise.name}
           detail={`${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'}`}
-          onPress={() => {
-            if (model.ending || model.finished || model.retryAction === 'complete') return;
-            router.push({ pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId: exercise.id } });
-          }} />
+          disabled={exerciseLinksDisabled}
+          onPress={() => router.push({
+            pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId: exercise.id },
+          })} />
       ))}
     </RuledList>
     <View style={{ alignSelf: 'flex-start' }}>

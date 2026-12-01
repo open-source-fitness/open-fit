@@ -165,11 +165,13 @@ export function LinkCard({
   title,
   subtitle,
   detail,
+  disabled = false,
   onPress,
 }: {
   title: string;
   subtitle?: string;
   detail?: string;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
@@ -177,10 +179,16 @@ export function LinkCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[title, [subtitle, detail].filter(Boolean).join(' ')].filter(Boolean).join('. ')}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.link,
-        { backgroundColor: pressed ? colors.surfaceStrong : undefined, borderColor: colors.border },
+        {
+          backgroundColor: pressed ? colors.surfaceStrong : undefined,
+          borderColor: colors.border,
+          opacity: disabled ? 0.5 : 1,
+        },
       ]}
     >
       <View style={styles.linkText}>

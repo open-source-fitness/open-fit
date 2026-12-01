@@ -843,8 +843,13 @@ test('logs independent sets while a write is pending, waits to complete, and reo
   expect(screen.getByLabelText('Set 3 actual reps')).toHaveDisplayValue('2');
 
   await act(() => testRouter.back());
+  const exercise = screen.getAllByRole('button', { name: 'Bench press. 3 sets' })[0];
+  expect(exercise).toBeEnabled();
   await fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
   expect(screen.getByRole('button', { name: 'Complete workout' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: /^Settings, tab/ }));
+  expect(app.getPathname()).toBe('/templates/active-workout');
+  expect(screen.getAllByRole('button', { name: 'Bench press. 3 sets' })[0]).toBeDisabled();
   expect(await storage.listSessions()).toEqual([]);
   now = '2026-11-28T15:27:00.000Z';
   await act(() => releaseWrite());
