@@ -27,7 +27,12 @@ export type GetActiveSessionResult =
 export type StartSessionResult =
   | { ok: true; session: ActiveWorkoutSession }
   | { ok: false; code: 'active-session-conflict'; session: ActiveWorkoutSession }
-  | { ok: false; code: 'invalid-input' | 'template-not-found' }
+  | { ok: false; code: 'invalid-input' | 'template-not-found' | 'discarded-session-conflict' }
+  | SessionStorageFailure;
+
+export type DiscardSessionResult =
+  | { ok: true }
+  | { ok: false; code: 'invalid-input' | 'session-not-found' | 'finalized-session-conflict' | 'recorded-sets-conflict' }
   | SessionStorageFailure;
 
 export interface SessionSetInput {
@@ -71,6 +76,7 @@ export interface WorkoutService {
   updateTemplateDetails(id: string, details: TemplateDetails, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
   startSession(input: StartSessionInput): Promise<StartSessionResult>;
   getActiveSession(): Promise<GetActiveSessionResult>;
+  discardSession(sessionId: string): Promise<DiscardSessionResult>;
   saveSessionSet(input: SaveSessionSetInput): Promise<SessionSetMutationResult>;
   clearSessionSet(input: SessionSetInput): Promise<SessionSetMutationResult>;
   finalizeSession(input: FinalizeSessionInput): Promise<FinalizeSessionResult>;

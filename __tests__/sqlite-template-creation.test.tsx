@@ -714,3 +714,72 @@ test('recovers a lost whole-template save after a newer save removes a saved pla
   expect(screen.queryByText('Catalog press')).toBeNull();
   expect(await service().getTemplate(original.id)).toEqual(newer);
 });
+
+test('starts, browses, resumes, and discards an empty workout, retrying lost responses', async () => {
+  let loseResponse = false;
+  const storage = service(() => {
+    if (!loseResponse) return false;
+    loseResponse = false;
+    return true;
+  });
+  const bench: TemplateExercise = {
+    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
+    equipment: { kind: 'required', name: 'Barbell' },
+    sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }],
+  };
+  const plan = { title: 'Training plan', description: '', exercises: [
+    bench, { ...bench, id: 'row', name: 'Barbell row', sets: [
+      ...bench.sets, { setNumber: 2, targetWeight: 105, targetReps: 6 },
+    ] },
+  ] };
+  await storage.createTemplate(plan);
+  await storage.createTemplate({ ...plan, title: 'Another plan' });
+  await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
+  });
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+  await fireEvent.press(await screen.findByRole('button', { name: /^Training plan/ }));
+  loseResponse = true;
+  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Retry start' }));
+  const benchRow = await screen.findByRole('button', { name: 'Bench press. 1 set' });
+  const row = screen.getByRole('button', { name: 'Barbell row. 2 sets' });
+  expect(screen.getAllByRole('button', { name: /^(Bench press|Barbell row)\./ })).toEqual([benchRow, row]);
+  expect(screen.getByLabelText(/^Elapsed time/)).toBeVisible();
+  await fireEvent.press(row);
+  expect(await screen.findByText('105')).toBeVisible();
+  await act(() => testRouter.back());
+  await fireEvent.press(await screen.findByRole('button', { name: 'Templates' }));
+
+  const resume = await screen.findByRole('button', { name: 'Resume workout' });
+  expect(resume).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Another plan/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/End your current workout before starting another\./);
+  await act(() => testRouter.back());
+  await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
+
+  const complete = () => fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
+  await screen.findByRole('button', { name: 'Complete workout' });
+  await complete();
+  expect(alert.mock.lastCall?.[2]?.map(button => button.text)).toEqual(['Keep logging', 'Discard workout']);
+  await act(() => alert.mock.lastCall?.[2]?.find(button => button.text === 'Keep logging')?.onPress?.());
+  expect(screen.getByRole('button', { name: 'Complete workout' })).toBeVisible();
+
+  await complete();
+  loseResponse = true;
+  await act(async () => alert.mock.lastCall?.[2]?.find(button => button.text === 'Discard workout')?.onPress?.());
+  const retry = await screen.findByRole('button', { name: 'Retry discard' });
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t discard the workout.');
+  await fireEvent.press(retry);
+  await screen.findByRole('button', { name: /^Training plan/ });
+  expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  expect(await screen.findByText('No workouts yet.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Another plan/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  expect(await screen.findByRole('button', { name: 'Complete workout' })).toBeVisible();
+});

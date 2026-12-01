@@ -53,6 +53,7 @@ test.each(['/templates/plan', '/workouts/log'])('saved exercises remain readable
     async updateTemplateDetails(_id, details) { return { ...template, ...details }; },
     async startSession() { return { ok: false, code: 'storage-failure' }; },
     async getActiveSession() { return { ok: true, session: null }; },
+    async discardSession() { return { ok: false, code: 'session-not-found' }; },
     async saveSessionSet() { return { ok: false, code: 'session-not-found' }; },
     async clearSessionSet() { return { ok: false, code: 'session-not-found' }; },
     async finalizeSession() { return { ok: false, code: 'session-not-found' }; },

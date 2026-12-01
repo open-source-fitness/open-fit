@@ -1,5 +1,5 @@
 import {
-  createSessionExercise, validateTemplate,
+  createSessionExercise, hasRecordedSets, validateTemplate,
   type ActiveWorkoutSession, type SessionSet, type SessionSetPerformance, type TemplateContent, type TemplateDetails, type TemplateSet,
   type WorkoutSession, type WorkoutTemplate,
 } from '../models/workout';
@@ -305,6 +305,10 @@ export function createSqliteWorkoutService(
             return { ok: true, session: readStartResult(previous) };
           }
 
+          const discarded = await db.getFirstAsync(
+            'SELECT id FROM discarded_workout_sessions WHERE start_operation_id = ?', operationId);
+          if (discarded) return { ok: false, code: 'discarded-session-conflict' };
+
           const active = await findActiveSession(db);
           if (active) return { ok: false, code: 'active-session-conflict', session: readActiveSession(active) };
 
@@ -334,6 +338,29 @@ export function createSqliteWorkoutService(
         return await database.read(async db => {
           const active = await findActiveSession(db);
           return { ok: true, session: active ? readActiveSession(active) : null };
+        });
+      } catch {
+        return { ok: false, code: 'storage-failure' };
+      }
+    },
+    async discardSession(sessionId) {
+      if (!sessionId.trim()) return { ok: false, code: 'invalid-input' };
+      try {
+        return await database.write(async db => {
+          const row = await findSession(db, sessionId);
+          if (!row) {
+            const discarded = await db.getFirstAsync('SELECT id FROM discarded_workout_sessions WHERE id = ?', sessionId);
+            return discarded ? { ok: true } : { ok: false, code: 'session-not-found' };
+          }
+          if (row.status !== 'active') return { ok: false, code: 'finalized-session-conflict' };
+          if (hasRecordedSets(readActiveSession(row))) return { ok: false, code: 'recorded-sets-conflict' };
+
+          // Keep only the identities needed to replay discard and reject delayed starts.
+          await db.runAsync(`INSERT INTO discarded_workout_sessions (id, start_operation_id)
+            SELECT id, start_operation_id FROM workout_sessions WHERE id = ?`, sessionId);
+          await db.runAsync('DELETE FROM session_set_receipts WHERE session_id = ?', sessionId);
+          await db.runAsync('DELETE FROM workout_sessions WHERE id = ?', sessionId);
+          return { ok: true };
         });
       } catch {
         return { ok: false, code: 'storage-failure' };
