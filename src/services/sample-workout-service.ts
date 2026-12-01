@@ -63,6 +63,7 @@ const templates: readonly WorkoutTemplate[] = [
 const sessions: readonly WorkoutSession[] = [
   {
     id: 'upper-nov-06',
+    status: 'completed',
     title: 'Upper body',
     startedAt: '2026-11-06T17:00:00Z',
     endedAt: '2026-11-06T17:42:00Z',
@@ -74,9 +75,9 @@ const sessions: readonly WorkoutSession[] = [
         secondaryMuscles: ['Triceps'],
         equipment: { kind: 'required', name: 'Barbell' },
       }, [
-        { setNumber: 1, targetWeight: 95, targetReps: 8, actualWeight: 95, actualReps: 8 },
-        { setNumber: 2, targetWeight: 115, targetReps: 8, actualWeight: 115, actualReps: 8 },
-        { setNumber: 3, targetWeight: 115, targetReps: 8, actualWeight: 115, actualReps: 6 },
+        { setNumber: 1, targetWeight: 95, targetReps: 8, version: 0, actualWeight: 95, actualReps: 8 },
+        { setNumber: 2, targetWeight: 115, targetReps: 8, version: 0, actualWeight: 115, actualReps: 8 },
+        { setNumber: 3, targetWeight: 115, targetReps: 8, version: 0, actualWeight: 115, actualReps: 6 },
       ]),
       createSessionExercise('session-dumbbell-row', {
         catalogId: 'repdb:dumbbell-row',
@@ -85,13 +86,14 @@ const sessions: readonly WorkoutSession[] = [
         secondaryMuscles: ['Biceps'],
         equipment: { kind: 'required', name: 'Dumbbell' },
       }, [
-        { setNumber: 1, targetWeight: 35, targetReps: 10, actualWeight: 35, actualReps: 10 },
-        { setNumber: 2, targetWeight: 35, targetReps: 10, actualWeight: 35, actualReps: 10 },
+        { setNumber: 1, targetWeight: 35, targetReps: 10, version: 0, actualWeight: 35, actualReps: 10 },
+        { setNumber: 2, targetWeight: 35, targetReps: 10, version: 0, actualWeight: 35, actualReps: 10 },
       ]),
     ],
   },
   {
     id: 'lower-nov-04',
+    status: 'completed',
     title: 'Lower body',
     startedAt: '2026-11-04T17:00:00Z',
     endedAt: '2026-11-04T17:35:00Z',
@@ -103,9 +105,9 @@ const sessions: readonly WorkoutSession[] = [
         secondaryMuscles: ['Glutes'],
         equipment: { kind: 'required', name: 'Barbell' },
       }, [
-        { setNumber: 1, targetWeight: 135, targetReps: 5, actualWeight: 135, actualReps: 5 },
-        { setNumber: 2, targetWeight: 135, targetReps: 5, actualWeight: 135, actualReps: 5 },
-        { setNumber: 3, targetWeight: 135, targetReps: 5, actualWeight: 135, actualReps: 5 },
+        { setNumber: 1, targetWeight: 135, targetReps: 5, version: 0, actualWeight: 135, actualReps: 5 },
+        { setNumber: 2, targetWeight: 135, targetReps: 5, version: 0, actualWeight: 135, actualReps: 5 },
+        { setNumber: 3, targetWeight: 135, targetReps: 5, version: 0, actualWeight: 135, actualReps: 5 },
       ]),
     ],
   },
@@ -174,6 +176,9 @@ export function createSampleWorkoutService(): WorkoutService {
       return { ok: false, code: 'session-not-found' };
     },
     async clearSessionSet() {
+      return { ok: false, code: 'session-not-found' };
+    },
+    async finalizeSession() {
       return { ok: false, code: 'session-not-found' };
     },
     async listSessions() {

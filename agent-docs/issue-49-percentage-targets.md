@@ -102,3 +102,5 @@ Save one personal exercise maximum per catalog exercise on the device. A templat
 ## Further Notes
 
 The local onboarding and SQLite template-parity prerequisite in #141 is complete. Start from the existing workout service and SQLite migrations. Use the glossary's fixed-weight target, percentage-based target, and personal exercise maximum terms. ADR 0007, *Preserve target weights when removing a maximum*, records the reason for the conversion rule.
+
+SQLite version 7 originally meant session finalization on main and maximum storage on the feature branch. The combined app upgrades either history, including feature databases already at version 8, to version 9 in one transaction. It preserves session end times and moves early maximum save receipts into the current receipt table.

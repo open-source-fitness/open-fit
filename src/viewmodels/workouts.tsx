@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { TemplateExercise } from '../models/workout';
+import { useIsFocused } from 'expo-router';
+import type { TemplateExercise, WorkoutSession } from '../models/workout';
 import { useWorkouts } from './workout-provider';
 
 export type LoadState<T> =
@@ -7,10 +8,11 @@ export type LoadState<T> =
   | { status: 'error'; message: string }
   | { status: 'ready'; data: T };
 
-export function useResource<T>(load: () => Promise<T>) {
+export function useResource<T>(load: () => Promise<T>, enabled = true) {
   const [state, setState] = useState<LoadState<T>>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     setState({ status: 'loading' });
     load().then(
@@ -24,7 +26,7 @@ export function useResource<T>(load: () => Promise<T>) {
     return () => {
       active = false;
     };
-  }, [load, attempt]);
+  }, [load, attempt, enabled]);
   return { state, retry: () => setAttempt((value) => value + 1) };
 }
 
@@ -52,7 +54,8 @@ export function useTemplateViewModel(id: string | null) {
 
 export function useSessionsViewModel() {
   const { service } = useWorkouts();
-  return useResource(useCallback(() => service.listSessions(), [service]));
+  const focused = useIsFocused();
+  return useResource(useCallback(() => service.listSessions(), [service]), focused);
 }
 
 export function useSessionViewModel(id: string) {
@@ -60,14 +63,15 @@ export function useSessionViewModel(id: string) {
   return useResource(useCallback(() => service.getSession(id), [service, id]));
 }
 
-export function sessionSummary(startedAt: string, endedAt: string) {
+export function sessionSummary({ startedAt, endedAt, status }: WorkoutSession) {
   const date = new Date(startedAt).toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
   const minutes = Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 60000);
-  return `${date} · ${minutes} min`;
+  const outcome = status === 'completed' ? 'Completed' : 'Stopped';
+  return `${date} · ${outcome} · ${minutes} min`;
 }
 
 export function useTemplateExerciseViewModel(templateId: string, exerciseId: string) {

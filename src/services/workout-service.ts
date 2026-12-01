@@ -49,6 +49,15 @@ export interface StartSessionInput {
 
 type SessionStorageFailure = { ok: false; code: 'storage-failure' };
 
+export class SessionHistoryStorageError extends Error {
+  readonly code = 'storage-failure';
+
+  constructor(cause: unknown) {
+    super('Workout history couldn’t be loaded.', { cause });
+    this.name = 'SessionHistoryStorageError';
+  }
+}
+
 export type GetActiveSessionResult =
   | { ok: true; session: ActiveWorkoutSession | null }
   | SessionStorageFailure;
@@ -63,6 +72,8 @@ export interface SessionSetInput {
   readonly sessionId: string;
   readonly sessionExerciseId: string;
   readonly setNumber: number;
+  // Use the version of the saved set on which this change is based.
+  readonly expectedVersion: number;
   // Generate once per intended set change and reuse with the same inputs on retry.
   readonly operationId: string;
 }
@@ -74,7 +85,19 @@ export interface SaveSessionSetInput extends SessionSetInput {
 
 export type SessionSetMutationResult =
   | { ok: true; set: SessionSet }
+  | { ok: false; code: 'stale-set'; set: SessionSet }
   | { ok: false; code: 'invalid-input' | 'session-not-found' | 'set-not-found' | 'finalized-session-conflict' }
+  | SessionStorageFailure;
+
+export interface FinalizeSessionInput {
+  readonly sessionId: string;
+  // Retry with the same outcome to recover the original end time.
+  readonly outcome: WorkoutSession['status'];
+}
+
+export type FinalizeSessionResult =
+  | { ok: true; session: WorkoutSession }
+  | { ok: false; code: 'invalid-input' | 'session-not-found' | 'finalized-session-conflict' }
   | SessionStorageFailure;
 
 export interface WorkoutService {
@@ -92,6 +115,9 @@ export interface WorkoutService {
   getActiveSession(): Promise<GetActiveSessionResult>;
   saveSessionSet(input: SaveSessionSetInput): Promise<SessionSetMutationResult>;
   clearSessionSet(input: SessionSetInput): Promise<SessionSetMutationResult>;
+  finalizeSession(input: FinalizeSessionInput): Promise<FinalizeSessionResult>;
+  /** @throws {SessionHistoryStorageError} If the history list could not be read. */
   listSessions(): Promise<readonly WorkoutSession[]>;
+  /** @throws {SessionHistoryStorageError} If history detail could not be read. */
   getSession(id: string): Promise<WorkoutSession | null>;
 }

@@ -8,7 +8,7 @@ import { openDatabaseAsync } from 'expo-sqlite';
 import { Alert } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
-import type { TemplateContent } from '../src/models/workout';
+import type { TemplateContent, TemplateExercise } from '../src/models/workout';
 import { createExerciseCatalogService } from '../src/services/exercise-catalog-service';
 import { createLocalDatabase } from '../src/services/local-database';
 import { createSqliteWorkoutService } from '../src/services/sqlite-workout-service';
@@ -113,7 +113,8 @@ test('requires a local name, then saves and reopens a template with the bundled 
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await screen.findByRole('button', { name: 'Edit Template' });
   await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
-  expect(await screen.findByText('Sample workouts')).toBeVisible();
+  expect(await screen.findByText('No workouts yet.')).toBeVisible();
+  expect(screen.queryByText('Sample workouts')).toBeNull();
 
   await cleanup();
   for (const connection of connections.splice(0)) connection.close();
@@ -130,6 +131,82 @@ test('requires a local name, then saves and reopens a template with the bundled 
   await act(async () => alert.mock.lastCall?.[2]?.find(button => button.text === 'Delete')?.onPress?.());
   expect(await screen.findByText('No templates yet.')).toBeVisible();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test('history routes retry failed reads and show reopened sessions with independently expandable set results', async () => {
+  let now = '2026-11-28T15:00:00.000Z';
+  const storage = createSqliteWorkoutService(
+    createLocalDatabase(() => mockOpenDatabase('training.db')), mockRandomUUID, () => new Date(now),
+  );
+  const bench: TemplateExercise = {
+    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
+    equipment: { kind: 'required', name: 'Barbell' },
+    sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }],
+  };
+  const template = await storage.createTemplate({
+    title: 'Morning training', description: '',
+    exercises: [bench, { ...bench, id: 'row', catalogId: 'repdb:row', name: 'Barbell row' }],
+  });
+  const start = async (operationId: string) => {
+    const result = await storage.startSession({ templateId: template.id, operationId });
+    if (!result.ok) throw new Error(result.code);
+    return result.session;
+  };
+  const first = await start('first');
+  now = '2026-11-28T15:10:00.000Z';
+  expect(await storage.finalizeSession({ sessionId: first.id, outcome: 'stopped' })).toMatchObject({ ok: true });
+  await storage.updateTemplateDetails(template.id, { title: 'Afternoon training', description: '' });
+  const second = await start('second');
+  await storage.saveSessionSet({
+    sessionId: second.id, sessionExerciseId: second.exercises[0].id, setNumber: 1,
+    operationId: 'attempt', expectedVersion: 0, actualReps: 0, actualWeight: 97.5,
+  });
+  now = '2026-11-28T15:35:00.000Z';
+  expect(await storage.finalizeSession({ sessionId: second.id, outcome: 'completed' })).toMatchObject({ ok: true });
+  await storage.updateTemplateDetails(template.id, { title: 'Active training', description: '' });
+  const active = await start('third');
+  for (const connection of connections.splice(0)) connection.close();
+
+  const failedReads = new Set<string>();
+  const reopened = service(undefined, sql => {
+    if (!sql.includes("WHERE status IN ('completed', 'stopped')") || failedReads.has(sql)) return;
+    failedReads.add(sql);
+    throw new Error('Workout history temporarily unavailable');
+  });
+  const app = await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
+  }, { initialUrl: '/workouts' });
+  expect(await screen.findByText('We couldn’t load this. Please try again.')).toBeVisible();
+  expect(screen.queryByText('No workouts yet.')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  const completed = await screen.findByRole('button', { name: /Afternoon training.*Completed.*25 min/ });
+  const stopped = screen.getByRole('button', { name: /Morning training.*Stopped.*10 min/ });
+  expect(screen.getAllByRole('button', { name: /training\./ })).toEqual([completed, stopped]);
+  expect(screen.queryByText('Active training')).toBeNull();
+  expect(screen.queryByText('Sample workouts')).toBeNull();
+
+  await fireEvent.press(completed);
+  expect(app.getPathname()).toBe(`/workouts/${second.id}`);
+  expect(await screen.findByText('We couldn’t load this. Please try again.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText(/Completed.*25 min/)).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Bench press,/, expanded: false }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Barbell row,/, expanded: false }));
+  expect(screen.getByText('Attempted')).toBeVisible();
+  expect(screen.getByText('0 reps × 97.5 lb')).toBeVisible();
+  expect(screen.getByLabelText('Set 1. Target: 8 reps × 95 lb. Recorded: Attempted, 0 reps × 97.5 lb.')).toBeVisible();
+  expect(screen.getByText('Unrecorded')).toBeVisible();
+  expect(screen.getByLabelText('Set 1. Target: 8 reps × 95 lb. Recorded: Unrecorded.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Bench press,/, expanded: true }));
+  expect(screen.queryByText('Attempted')).toBeNull();
+  expect(screen.getByText('Unrecorded')).toBeVisible();
+
+  await testRouter.back('/workouts');
+  await fireEvent.press(screen.getByRole('button', { name: /^Settings, tab/ }));
+  expect(await reopened.finalizeSession({ sessionId: active.id, outcome: 'stopped' })).toMatchObject({ ok: true });
+  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  expect(await screen.findByRole('button', { name: /Active training.*Stopped/ })).toBeVisible();
 });
 
 test('a failed SQLite open gates a direct training link until the user retries', async () => {
@@ -890,7 +967,7 @@ test('rolls back a failed maximum refresh of multiple templates and retries the 
   const started = await storage.startSession({ templateId: original[0].id, operationId: 'start' });
   if (!started.ok) throw new Error(started.code);
   expect(started.session.exercises[0].sets[1]).toEqual({
-    setNumber: 2, targetWeight: 160, targetReps: 6, actualWeight: null, actualReps: null,
+    setNumber: 2, targetWeight: 160, targetReps: 6, actualWeight: null, actualReps: null, version: 0,
   });
   const change = { catalogId, pounds: 100.5, operationId: 'change' };
 
@@ -1121,25 +1198,59 @@ test('flags a stale percentage draft after removal and re-addition until the use
   expect(latest).toEqual({ ok: true, template: { ...current, title: 'Draft edit' } });
 });
 
-test('replays maximum save receipts written before the removal migration', async () => {
+test('opens the main version 7 database and preserves saved workout history', async () => {
+  const prior = new DatabaseSync(join(directory, 'open-fit.db'));
+  try {
+    prior.exec(`
+      CREATE TABLE local_profile (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL);
+      INSERT INTO local_profile VALUES (1, 'Jamie');
+      CREATE TABLE workout_sessions (
+        id TEXT PRIMARY KEY NOT NULL, start_operation_id TEXT NOT NULL UNIQUE, template_id TEXT NOT NULL,
+        started_at TEXT NOT NULL, start_snapshot TEXT NOT NULL, status TEXT NOT NULL, current_snapshot TEXT,
+        ended_at TEXT CHECK ((status = 'active' AND ended_at IS NULL) OR (status <> 'active' AND ended_at IS NOT NULL))
+      );
+      INSERT INTO workout_sessions (id, start_operation_id, template_id, started_at, start_snapshot, status, ended_at)
+      VALUES ('saved-session', 'start', 'template', '2026-11-28T15:00:00Z', '{"title":"Saved press","exercises":[]}',
+        'completed', '2026-11-28T15:40:00Z');
+      PRAGMA user_version = 7;
+    `);
+  } finally {
+    prior.close();
+  }
+
+  await renderRouter('./app', { initialUrl: '/workouts' });
+  expect(await screen.findByText('Saved press')).toBeVisible();
+  const storage = createSqliteWorkoutService(createLocalDatabase(() => mockOpenDatabase('open-fit.db')), mockRandomUUID);
+  const catalogId = retiredPress.catalogId;
+  expect(await storage.getExerciseMaximum(catalogId)).toBeNull();
+});
+
+test.each([7, 8])('upgrades exercise maximums version %i and replays its save receipts', async version => {
   const catalogId = retiredPress.catalogId;
   const save = { catalogId, pounds: 120.0625, operationId: 'original-save' };
+  const receiptTable = version === 7 ? 'exercise_maximum_save_receipts' : 'exercise_maximum_write_receipts';
   const prior = new DatabaseSync(join(directory, 'training.db'));
   try {
     prior.exec(`
+      CREATE TABLE workout_sessions (
+        id TEXT PRIMARY KEY NOT NULL, start_operation_id TEXT NOT NULL UNIQUE, template_id TEXT NOT NULL,
+        started_at TEXT NOT NULL, start_snapshot TEXT NOT NULL, status TEXT NOT NULL, current_snapshot TEXT
+      );
+      INSERT INTO workout_sessions (id, start_operation_id, template_id, started_at, start_snapshot, status)
+      VALUES ('active-session', 'start', 'template', '2026-11-28T15:00:00Z', '{"title":"Active press","exercises":[]}', 'active');
       CREATE TABLE exercise_maximums (
         catalog_id TEXT PRIMARY KEY NOT NULL,
         pounds REAL NOT NULL CHECK (pounds > 0)
       );
-      CREATE TABLE exercise_maximum_save_receipts (
+      CREATE TABLE ${receiptTable} (
         operation_id TEXT PRIMARY KEY NOT NULL,
         catalog_id TEXT NOT NULL,
-        pounds REAL NOT NULL CHECK (pounds > 0)
+        pounds REAL ${version === 7 ? 'NOT NULL' : ''} CHECK (pounds > 0)
       );
-      PRAGMA user_version = 7;
+      PRAGMA user_version = ${version};
     `);
     prior.prepare('INSERT INTO exercise_maximums (catalog_id, pounds) VALUES (?, ?)').run(catalogId, 150);
-    prior.prepare('INSERT INTO exercise_maximum_save_receipts (operation_id, catalog_id, pounds) VALUES (?, ?, ?)')
+    prior.prepare(`INSERT INTO ${receiptTable} (operation_id, catalog_id, pounds) VALUES (?, ?, ?)`)
       .run(save.operationId, catalogId, save.pounds);
   } finally {
     prior.close();
@@ -1148,4 +1259,5 @@ test('replays maximum save receipts written before the removal migration', async
   const storage = service();
   await expect(storage.saveExerciseMaximum(save)).resolves.toBe(120.0625);
   expect(await storage.getExerciseMaximum(catalogId)).toBe(150);
+  await expect(storage.getActiveSession()).resolves.toMatchObject({ ok: true, session: { id: 'active-session' } });
 });

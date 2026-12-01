@@ -70,10 +70,11 @@ export function resolveTemplateSets(sets: readonly TemplateSetInput[], maximum: 
   return resolved;
 }
 
-export type SessionSet = PlannedSet & (
+export type SessionSetPerformance =
   | { readonly actualWeight: number; readonly actualReps: number }
-  | { readonly actualWeight: null; readonly actualReps: null }
-);
+  | { readonly actualWeight: null; readonly actualReps: null };
+
+export type SessionSet = PlannedSet & { readonly version: number } & SessionSetPerformance;
 
 export interface TemplateExercise<Set = TemplateSet> extends CatalogExercise {
   readonly id: string;
@@ -149,6 +150,7 @@ export interface ActiveWorkoutSession extends WorkoutSessionSnapshot {
 }
 
 export interface WorkoutSession extends WorkoutSessionSnapshot {
+  readonly status: 'completed' | 'stopped';
   readonly endedAt: string;
 }
 
