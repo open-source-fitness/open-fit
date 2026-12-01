@@ -36,6 +36,9 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
   const router = useRouter();
   const focused = useIsFocused();
   const model = useEndWorkout(session.id);
+  const retryingCompletion = model.retryAction === 'complete';
+  const completionLabel = retryingCompletion ? 'Retry completion' : 'Complete workout';
+  const endingOrFinished = model.ending || model.finished !== null;
   usePreventRemove(model.ending, () => {});
   useEffect(() => {
     if (!model.finished || !focused) return;
@@ -45,11 +48,15 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
     }
   }, [model.finished, focused, router, session.id]);
 
-  function complete(choice?: 'retry' | 'saved') {
-    void model.complete(() => Alert.alert('No recorded sets', 'Discard this workout or keep logging.', [
+  function showEmptyWorkoutPrompt() {
+    Alert.alert('No recorded sets', 'Discard this workout or keep logging.', [
       { text: 'Keep logging', style: 'cancel' },
       { text: 'Discard workout', style: 'destructive', onPress: () => void model.discard() },
-    ]), choice);
+    ]);
+  }
+
+  function complete(choice?: 'retry' | 'saved') {
+    void model.complete(showEmptyWorkoutPrompt, choice);
   }
 
   return <>
@@ -60,10 +67,10 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
       {session.exercises.map(exercise => (
         <LinkCard key={exercise.id} title={exercise.name}
           detail={`${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'}`}
-          onPress={() => {
-            if (model.ending || model.finished || model.retryAction === 'complete') return;
-            router.push({ pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId: exercise.id } });
-          }} />
+          disabled={endingOrFinished || retryingCompletion}
+          onPress={() => router.push({
+            pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId: exercise.id },
+          })} />
       ))}
     </RuledList>
     <View style={{ alignSelf: 'flex-start' }}>
@@ -78,9 +85,9 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
     </>}
     {model.retryAction === 'discard'
       ? <Button label="Retry discard" variant="danger" disabled={model.ending} onPress={() => void model.discard()} />
-      : <Button label={model.retryAction === 'complete' ? 'Retry completion' : 'Complete workout'}
-          variant="primary" disabled={model.ending || model.finished !== null}
-          onPress={() => complete(model.retryAction === 'complete' ? 'saved' : undefined)} />}
+      : <Button label={completionLabel}
+          variant="primary" disabled={endingOrFinished}
+          onPress={() => complete(retryingCompletion ? 'saved' : undefined)} />}
   </>;
 }
 

@@ -71,42 +71,45 @@ export function useEndWorkout(sessionId: string) {
     }
   }
 
+  async function finalize(onEmpty: () => void) {
+    const result = await service.finalizeSession({ sessionId, outcome: 'completed' })
+      .catch(() => ({ ok: false, code: 'storage-failure' } as const));
+    setRetryAction(!result.ok && result.code === 'storage-failure' ? 'complete' : null);
+    if (result.ok) {
+      setFinished('completed');
+      return true;
+    }
+    if (result.code === 'no-recorded-sets') onEmpty();
+    else setError('Couldn’t complete the workout.');
+    return false;
+  }
+
   function complete(onEmpty: () => void, choice?: 'retry' | 'saved') {
-    return run(async () => {
-      await logging.end(sessionId, choice === 'retry', async failures => {
-        if (failures && choice !== 'saved') {
-          setFailedSets(failures);
-          return false;
-        }
-        const result = await service.finalizeSession({ sessionId, outcome: 'completed' })
-          .catch(() => ({ ok: false, code: 'storage-failure' } as const));
-        setRetryAction(!result.ok && result.code === 'storage-failure' ? 'complete' : null);
-        if (result.ok) {
-          setFinished('completed');
-          return true;
-        }
-        if (result.code === 'no-recorded-sets') onEmpty();
-        else setError('Couldn’t complete the workout.');
+    const writePolicy = choice === 'retry' ? 'retry-failed' : 'wait-for-pending';
+    return run(() => logging.end(sessionId, writePolicy, async failures => {
+      if (failures && choice !== 'saved') {
+        setFailedSets(failures);
         return false;
-      });
-    });
+      }
+      return finalize(onEmpty);
+    }));
+  }
+
+  async function discardSession() {
+    const result = await service.discardSession(sessionId);
+    setRetryAction(!result.ok && result.code === 'storage-failure' ? 'discard' : null);
+    if (result.ok) {
+      setFinished('discarded');
+      return true;
+    }
+    setError(result.code === 'recorded-sets-conflict'
+      ? 'A workout with recorded sets can’t be discarded.'
+      : 'Couldn’t discard the workout.');
+    return false;
   }
 
   function discard() {
-    return run(async () => {
-      await logging.end(sessionId, false, async () => {
-        const result = await service.discardSession(sessionId);
-        setRetryAction(!result.ok && result.code === 'storage-failure' ? 'discard' : null);
-        if (result.ok) {
-          setFinished('discarded');
-          return true;
-        }
-        setError(result.code === 'recorded-sets-conflict'
-          ? 'A workout with recorded sets can’t be discarded.'
-          : 'Couldn’t discard the workout.');
-        return false;
-      });
-    });
+    return run(() => logging.end(sessionId, 'wait-for-pending', discardSession));
   }
 
   return { complete, discard, ending, finished, retryAction, failedSets, error };

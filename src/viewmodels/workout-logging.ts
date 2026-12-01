@@ -1,14 +1,25 @@
 import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';
 import type { SessionSet } from '../models/workout';
-import type { SaveSessionSetInput, WorkoutService } from '../services/workout-service';
+import type { SaveSessionSetInput, SessionSetInput, WorkoutService } from '../services/workout-service';
 
-type SetLocation = Pick<SaveSessionSetInput, 'sessionId' | 'sessionExerciseId' | 'setNumber'>;
+type SetLocation = Pick<SessionSetInput, 'sessionId' | 'sessionExerciseId' | 'setNumber'>;
+type SetRequest = SessionSetInput | SaveSessionSetInput;
 type ActualDraft = { weight: string; reps: string };
+type WriteAttempt = 'new' | 'retry';
+type WriteRetry = { input: SetRequest; strategy: 'same-request' | 'latest-version' };
+type FailedWrite = { status: 'failed'; message: string; retry?: WriteRetry };
 type WriteState =
   | { status: 'idle' }
-  | { status: 'pending'; done: Promise<void> }
-  | { status: 'failed'; message: string; retry?: { input: SaveSessionSetInput; replay: boolean } };
+  | { status: 'pending'; done: Promise<void>; clearState?: 'queued' | 'submitted' }
+  | FailedWrite;
+
+type SetWriteResult =
+  | { saved: SessionSet; failure?: never }
+  | { saved?: SessionSet; failure: FailedWrite };
+
+type FailedSets = { canRetry: boolean };
+type EndWritePolicy = 'wait-for-pending' | 'retry-failed';
 
 interface LoggingRow {
   location: SetLocation;
@@ -35,15 +46,25 @@ function displayedValues({ draft, saved }: LoggingRow): ActualDraft {
 
 function readRow(rows: ReadonlyMap<string, LoggingRow>, location: SetLocation, saved: SessionSet): LoggingRow {
   const row = rows.get(rowKey(location));
-  return row
-    ? { ...row, saved: latestSet(row.saved, saved) }
-    : { location, saved, draft: null, write: { status: 'idle' } };
+  if (row) return { ...row, saved: latestSet(row.saved, saved) };
+  return { location, saved, draft: null, write: { status: 'idle' } };
+}
+
+function summarizeFailures(rows: readonly LoggingRow[]): FailedSets | null {
+  let hasFailure = false;
+  for (const { write } of rows) {
+    if (write.status !== 'failed') continue;
+    if (write.retry) return { canRetry: true };
+    hasFailure = true;
+  }
+  return hasFailure ? { canRetry: false } : null;
 }
 
 export function useWorkoutLogging(service: WorkoutService) {
   // Commands need the latest row immediately, before React renders another press.
   const current = useRef(new Map<string, LoggingRow>());
   const ending = useRef(new Set<string>());
+  const [endingWorkout, setEndingWorkout] = useState(false);
   const [rows, setRows] = useState<ReadonlyMap<string, LoggingRow>>(current.current);
 
   function update(row: LoggingRow) {
@@ -54,74 +75,154 @@ export function useWorkoutLogging(service: WorkoutService) {
 
   function change(location: SetLocation, saved: SessionSet, field: keyof ActualDraft, value: string) {
     const row = readRow(current.current, location, saved);
-    if (!canRecord(row)) return;
+    if (!canEdit(row)) return;
     update({ ...row, draft: { ...displayedValues(row), [field]: value }, validationError: undefined });
   }
 
-  function canRecord(row: LoggingRow) {
-    return !ending.current.has(row.location.sessionId) && row.write.status === 'idle' && row.saved.actualReps === null;
+  function canEdit(row: LoggingRow) {
+    return !ending.current.has(row.location.sessionId) && row.write.status === 'idle';
+  }
+
+  function canClear(row: LoggingRow) {
+    if (ending.current.has(row.location.sessionId) || row.saved.actualReps === null) return false;
+    const { write } = row;
+    if (write.status === 'failed') {
+      const failedRequest = write.retry?.input;
+      return failedRequest !== undefined && 'actualReps' in failedRequest;
+    }
+    return write.status === 'idle' || write.clearState === undefined;
   }
 
   function record(location: SetLocation, saved: SessionSet) {
     const row = readRow(current.current, location, saved);
-    if (!canRecord(row)) return;
+    if (!canEdit(row) || row.saved.actualReps !== null) return;
+    return save(row);
+  }
+
+  function correct(location: SetLocation, saved: SessionSet) {
+    const row = readRow(current.current, location, saved);
+    if (!canEdit(row) || row.saved.actualReps === null || !row.draft) return;
+    return save(row);
+  }
+
+  function clear(location: SetLocation, saved: SessionSet) {
+    const row = readRow(current.current, location, saved);
+    if (!canClear(row)) return;
+    if (row.write.status === 'pending') {
+      // A checkbox press may arrive after blur has already submitted a correction.
+      const write: WriteState = { ...row.write, clearState: 'queued' };
+      update({ ...row, draft: null, write });
+      return row.write.done;
+    }
+    return clearRow(row);
+  }
+
+  function clearRow(row: LoggingRow) {
+    const input = newWriteInput(row);
+    return submit({ ...row, draft: null }, input);
+  }
+
+  function newWriteInput(row: LoggingRow): SessionSetInput {
+    return {
+      ...row.location,
+      operationId: randomUUID(),
+      expectedVersion: row.saved.version,
+    };
+  }
+
+  function save(row: LoggingRow) {
     const draft = displayedValues(row);
     const actualWeight = Number(draft.weight);
     const actualReps = Number(draft.reps);
-    if (!draft.weight.trim() || !draft.reps.trim()
-        || !Number.isFinite(actualWeight) || actualWeight < 0
-        || !Number.isInteger(actualReps) || actualReps < 0) {
+    const validWeight = draft.weight.trim() !== '' && Number.isFinite(actualWeight) && actualWeight >= 0;
+    const validReps = draft.reps.trim() !== '' && Number.isInteger(actualReps) && actualReps >= 0;
+    if (!validWeight || !validReps) {
       update({ ...row, validationError: 'Enter a nonnegative weight and whole reps.' });
       return;
     }
+    if (row.saved.actualWeight === actualWeight && row.saved.actualReps === actualReps) {
+      update({ ...row, draft: null, validationError: undefined });
+      return;
+    }
 
-    return submit({ ...row, draft }, {
-      ...location, actualWeight, actualReps, operationId: randomUUID(), expectedVersion: row.saved.version,
-    }, false);
+    const input: SaveSessionSetInput = { ...newWriteInput(row), actualWeight, actualReps };
+    return submit({ ...row, draft }, input);
   }
 
-  function submit(row: LoggingRow, input: SaveSessionSetInput, replay: boolean) {
-    const done = Promise.resolve().then(async () => {
-      try {
-        const result = await service.saveSessionSet(input);
-        if (result.ok) {
-          let saved = latestSet(row.saved, result.set);
-          if (replay) {
-            // A receipt may describe an older write than the current saved set.
-            const active = await service.getActiveSession();
-            if (!active.ok) throw new Error(active.code);
-            const latest = active.session?.id === input.sessionId
-              ? active.session.exercises.find(exercise => exercise.id === input.sessionExerciseId)
-                ?.sets.find(set => set.setNumber === input.setNumber)
-              : undefined;
-            if (latest) saved = latestSet(saved, latest);
-          }
-          update({ ...row, saved, draft: null, write: { status: 'idle' } });
-        } else if (result.code === 'stale-set') {
-          update({ ...row, saved: latestSet(row.saved, result.set), write: {
-            status: 'failed', message: 'This set changed. Retry to save your entered values.', retry: { input, replay: false },
-          } });
-        } else if (result.code === 'storage-failure') {
-          throw new Error(result.code);
-        } else {
-          update({ ...row, write: { status: 'failed', message: 'This set couldn’t be saved.' } });
-        }
-      } catch {
-        update({ ...row, write: {
-          status: 'failed', message: 'Couldn’t save this set.', retry: { input, replay: true },
-        } });
+  async function refreshRetriedSet(location: SetLocation, receipt: SessionSet) {
+    // A receipt may describe an older write than the current saved set.
+    const active = await service.getActiveSession();
+    if (!active.ok) throw new Error(active.code);
+    if (active.session?.id !== location.sessionId) return receipt;
+
+    const exercise = active.session.exercises.find(item => item.id === location.sessionExerciseId);
+    const saved = exercise?.sets.find(set => set.setNumber === location.setNumber);
+    return saved ? latestSet(receipt, saved) : receipt;
+  }
+
+  async function writeSet(input: SetRequest, attempt: WriteAttempt): Promise<SetWriteResult> {
+    const saving = 'actualReps' in input;
+    const failureMessage = saving ? 'Couldn’t save this set.' : 'Couldn’t clear this set.';
+    try {
+      const result = saving ? await service.saveSessionSet(input) : await service.clearSessionSet(input);
+      if (result.ok) {
+        const saved = attempt === 'retry' ? await refreshRetriedSet(input, result.set) : result.set;
+        return { saved };
       }
+      if (result.code === 'stale-set') {
+        const failure: FailedWrite = {
+          status: 'failed',
+          message: saving ? 'This set changed. Retry to save your entered values.' : 'This set changed. Retry to clear it.',
+          retry: { input, strategy: 'latest-version' },
+        };
+        return { saved: result.set, failure };
+      }
+      if (result.code !== 'storage-failure') {
+        const message = saving ? 'This set couldn’t be saved.' : 'This set couldn’t be cleared.';
+        return { failure: { status: 'failed', message } };
+      }
+    } catch {
+      // A rejected request or reconciliation read can be retried with the same operation ID.
+    }
+    const failure: FailedWrite = {
+      status: 'failed',
+      message: failureMessage,
+      retry: { input, strategy: 'same-request' },
+    };
+    return { failure };
+  }
+
+  function submit(row: LoggingRow, input: SetRequest, attempt: WriteAttempt = 'new'): Promise<void> {
+    // Publish the pending row before starting the async write.
+    const done = Promise.resolve().then(async () => {
+      const result = await writeSet(input, attempt);
+      const currentRow = readRow(current.current, row.location, row.saved);
+      const next: LoggingRow = {
+        ...currentRow,
+        saved: result.saved ? latestSet(currentRow.saved, result.saved) : currentRow.saved,
+        draft: result.failure ? currentRow.draft : null,
+        write: result.failure ?? { status: 'idle' },
+      };
+      if (currentRow.write.status === 'pending' && currentRow.write.clearState === 'queued') {
+        return clearRow(next);
+      }
+      update(next);
     });
-    update({ ...row, validationError: undefined, write: { status: 'pending', done } });
+    const write: WriteState = {
+      status: 'pending',
+      done,
+      clearState: 'actualReps' in input ? undefined : 'submitted',
+    };
+    update({ ...row, validationError: undefined, write });
     return done;
   }
 
   function retryRow(row: LoggingRow) {
-    const retry = row.write.status === 'failed' ? row.write.retry : undefined;
-    if (!retry) return;
-    return submit(row, retry.replay ? retry.input : {
-      ...retry.input, expectedVersion: row.saved.version, operationId: randomUUID(),
-    }, retry.replay);
+    if (row.write.status !== 'failed' || !row.write.retry) return;
+
+    const { input, strategy } = row.write.retry;
+    if (strategy === 'same-request') return submit(row, input, 'retry');
+    return submit(row, { ...input, ...newWriteInput(row) });
   }
 
   function retry(location: SetLocation, saved: SessionSet) {
@@ -133,41 +234,57 @@ export function useWorkoutLogging(service: WorkoutService) {
     return [...current.current.values()].filter(row => row.location.sessionId === sessionId);
   }
 
-  async function end(sessionId: string, retryFailed: boolean, action: (failures: { canRetry: boolean } | null) => Promise<boolean>) {
+  async function end(
+    sessionId: string,
+    writePolicy: EndWritePolicy,
+    action: (failures: FailedSets | null) => Promise<boolean>,
+  ) {
     if (ending.current.has(sessionId)) return;
     ending.current.add(sessionId);
+    setEndingWorkout(true);
     try {
-      await Promise.all(sessionRows(sessionId).map(row =>
-        row.write.status === 'pending' ? row.write.done : retryFailed ? retryRow(row) : undefined));
-      const failures = sessionRows(sessionId).filter(row => row.write.status === 'failed');
-      if (await action(failures.length ? {
-        canRetry: failures.some(row => row.write.status === 'failed' && row.write.retry),
-      } : null)) {
-        const next = new Map(current.current);
-        for (const row of sessionRows(sessionId)) next.delete(rowKey(row.location));
-        current.current = next;
-        setRows(next);
-      }
+      const writes = sessionRows(sessionId).map(row => {
+        if (row.write.status === 'pending') return row.write.done;
+        if (writePolicy === 'retry-failed') return retryRow(row);
+        return undefined;
+      });
+      await Promise.all(writes);
+
+      const failures = summarizeFailures(sessionRows(sessionId));
+      const ended = await action(failures);
+      if (!ended) return;
+
+      const remainingRows = new Map(current.current);
+      for (const row of sessionRows(sessionId)) remainingRows.delete(rowKey(row.location));
+      current.current = remainingRows;
+      setRows(remainingRows);
     } finally {
       ending.current.delete(sessionId);
+      setEndingWorkout(ending.current.size > 0);
     }
   }
 
   function setRow(sessionId: string, sessionExerciseId: string, set: SessionSet) {
     const location = { sessionId, sessionExerciseId, setNumber: set.setNumber };
     const row = readRow(rows, location, set);
+    const checked = row.saved.actualReps !== null;
+    const editable = canEdit(row);
+    const failure = row.write.status === 'failed' ? row.write : undefined;
     return {
       values: displayedValues(row),
-      checked: row.saved.actualReps !== null,
+      checked,
       attempted: row.saved.actualReps === 0,
       pending: row.write.status === 'pending',
-      editable: row.write.status === 'idle' && row.saved.actualReps === null,
-      error: row.write.status === 'failed' ? row.write.message : row.validationError ?? '',
+      editable,
+      canToggle: checked ? canClear(row) : editable,
+      error: failure?.message ?? row.validationError ?? '',
       change: (field: keyof ActualDraft, value: string) => change(location, set, field, value),
+      correct: () => correct(location, set),
       record: () => record(location, set),
-      retry: row.write.status === 'failed' && row.write.retry ? () => retry(location, set) : undefined,
+      clear: () => clear(location, set),
+      retry: failure?.retry ? () => retry(location, set) : undefined,
     };
   }
 
-  return { setRow, end };
+  return { setRow, end, endingWorkout, hasPendingEnd: () => ending.current.size > 0 };
 }

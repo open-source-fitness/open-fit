@@ -152,6 +152,10 @@ test('a fresh launch offers Resume workout and reopens the session with its comm
   expect(await screen.findByLabelText('Elapsed time, 0 hours, 25 minutes, 42 seconds')).toBeVisible();
   expect(app.getPathname()).toBe('/templates/active-exercise');
   expect(app.getSearchParams()).toEqual({ sessionId: session.id, exerciseId: exercise.id });
+  expect(screen.getByRole('checkbox', { name: 'Record set 1', checked: true })).toBeVisible();
+  expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveDisplayValue('97.5');
+  expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('0');
+  expect(screen.getByText('Attempted')).toBeVisible();
   expect(await reopened.getActiveSession()).toMatchObject({
     ok: true,
     session: { id: session.id, exercises: [

@@ -7,13 +7,14 @@ import { useWorkouts } from '../../src/viewmodels/workout-provider';
 
 export default function TabsLayout() {
   useResumeWorkoutOnForeground();
-  const { savingTemplate } = useWorkouts();
+  const { savingTemplate, logging } = useWorkouts();
+  const tabsDisabled = savingTemplate || logging.endingWorkout;
   return (
     <Tabs
       backBehavior="history"
       screenListeners={{
         tabPress: (event) => {
-          if (savingTemplate) event.preventDefault();
+          if (savingTemplate || logging.hasPendingEnd()) event.preventDefault();
         },
       }}
       screenOptions={{
@@ -25,10 +26,10 @@ export default function TabsLayout() {
         tabBarButton: (props) => (
           <PlatformPressable
             {...props}
-            disabled={savingTemplate}
-            accessibilityState={{ ...props.accessibilityState, disabled: savingTemplate }}
+            disabled={tabsDisabled}
+            accessibilityState={{ ...props.accessibilityState, disabled: tabsDisabled }}
             style={[props.style, {
-              opacity: savingTemplate ? 0.5 : 1,
+              opacity: tabsDisabled ? 0.5 : 1,
               borderTopWidth: 3,
               borderTopColor: props['aria-selected'] ? chrome.accent : chrome.background,
             }]}

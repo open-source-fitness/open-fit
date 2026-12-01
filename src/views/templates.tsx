@@ -20,13 +20,15 @@ export function TemplatesScreen() {
         <Button label="Create template" icon="add-outline" variant="primary" onPress={() => router.push('/templates/new')} />
       </View>
       <Copy kind="muted">Hi, {displayName}!</Copy>
-      {active.state.status !== 'loading' ? (
-        <Resource {...active}>{session => session ? (
-          <Button label="Resume workout" variant="primary" onPress={() => router.push({
-            pathname: '/templates/active-workout', params: { sessionId: session.id },
-          })} />
-        ) : null}</Resource>
-      ) : null}
+      {active.state.status !== 'loading' && (
+        <Resource {...active}>{session => {
+          if (!session) return null;
+          return <Button label="Resume workout" variant="primary" onPress={() => router.push({
+            pathname: '/templates/active-workout',
+            params: { sessionId: session.id },
+          })} />;
+        }}</Resource>
+      )}
       <Resource {...model}>
         {(templates) =>
           templates.length ? (
@@ -62,59 +64,69 @@ export function TemplateDetailScreen() {
   const busy = model.saving || workout.starting;
   useEffect(() => { if (model.deleted) router.dismissTo('/templates'); }, [model.deleted, router]);
   useTemplateNavigationGuard(model, workout.starting);
+
+  let startLabel = 'Start workout';
+  if (workout.starting) startLabel = 'Starting…';
+  else if (workout.canRetry) startLabel = 'Retry start';
+
+  let deleteLabel = 'Delete template';
+  if (model.saving) deleteLabel = 'Deleting…';
+  else if (model.error) deleteLabel = 'Retry delete';
+
+  async function startWorkout() {
+    const sessionId = await workout.start();
+    if (!sessionId || !navigation.isFocused()) return;
+    router.push({ pathname: '/templates/active-workout', params: { sessionId } });
+  }
+
+  function confirmDelete(title: string) {
+    Alert.alert('Delete template?', `Delete “${title}”?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void model.removeTemplate() },
+    ]);
+  }
+
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: !busy, headerBackVisible: !busy }} />
       <Screen>
         <Resource {...model}>
-          {(template) =>
-            template ? (
-              <>
-                {model.draft ? (
-                  <>
-                    <Copy kind="title">Edit template</Copy>
-                    <TemplateForm model={model} />
-                  </>
-                ) : (
-                  <>
-                    <Copy kind="title">{template.title}</Copy>
-                    {template.description ? <Copy kind="muted">{template.description}</Copy> : null}
-                    <Button label={workout.starting ? 'Starting…' : workout.canRetry ? 'Retry start' : 'Start workout'}
-                      variant="primary" disabled={busy} onPress={async () => {
-                        const sessionId = await workout.start();
-                        if (sessionId && navigation.isFocused()) {
-                          router.push({ pathname: '/templates/active-workout', params: { sessionId } });
-                        }
-                      }} />
-                    <FormError message={workout.error} />
-                    <View style={{ alignSelf: 'flex-start' }}>
-                      <Button label="Edit Template" disabled={busy} onPress={model.startEditing} />
-                    </View>
-                    <Card>
-                      <Copy kind="heading">{template.exercises.length} {template.exercises.length === 1 ? 'exercise' : 'exercises'}</Copy>
-                      {template.exercises.map((exercise) => (
-                        <LinkCard key={exercise.id} title={exercise.name}
-                          onPress={() => router.push({
-                            pathname: '/templates/exercise', params: { templateId: template.id, exerciseId: exercise.id },
-                          })} />
-                      ))}
-                    </Card>
-                    <FormError message={model.error ?? ''} />
-                    <Button variant="danger" label={model.saving ? 'Deleting…' : model.error ? 'Retry delete' : 'Delete template'} disabled={busy} onPress={() => {
-                      Alert.alert('Delete template?', `Delete “${template.title}”?`, [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Delete', style: 'destructive', onPress: () => void model.removeTemplate() },
-                      ]);
-                    }} />
-                  </>
-                )}
-              </>
-            ) : (
+          {template => {
+            if (!template) {
+              return <Card><Copy>This template couldn’t be found.</Copy></Card>;
+            }
+
+            if (model.draft) {
+              return <>
+                <Copy kind="title">Edit template</Copy>
+                <TemplateForm model={model} />
+              </>;
+            }
+
+            const exerciseCount = template.exercises.length;
+            const exerciseLabel = exerciseCount === 1 ? 'exercise' : 'exercises';
+            return <>
+              <Copy kind="title">{template.title}</Copy>
+              {template.description ? <Copy kind="muted">{template.description}</Copy> : null}
+              <Button label={startLabel} variant="primary" disabled={busy} onPress={startWorkout} />
+              <FormError message={workout.error} />
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Button label="Edit Template" disabled={busy} onPress={model.startEditing} />
+              </View>
               <Card>
-                <Copy>This template couldn’t be found.</Copy>
+                <Copy kind="heading">{exerciseCount} {exerciseLabel}</Copy>
+                {template.exercises.map(exercise => (
+                  <LinkCard key={exercise.id} title={exercise.name}
+                    onPress={() => router.push({
+                      pathname: '/templates/exercise',
+                      params: { templateId: template.id, exerciseId: exercise.id },
+                    })} />
+                ))}
               </Card>
-            )
-          }
+              <FormError message={model.error ?? ''} />
+              <Button variant="danger" label={deleteLabel} disabled={busy} onPress={() => confirmDelete(template.title)} />
+            </>;
+          }}
         </Resource>
       </Screen>
     </>

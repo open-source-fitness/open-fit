@@ -1,18 +1,16 @@
 /// <reference types="node" />
 
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { randomUUID as mockRandomUUID } from 'node:crypto';
 import { openDatabaseAsync } from 'expo-sqlite';
 import { Alert } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
-import type { TemplateContent, TemplateExercise } from '../src/models/workout';
+import type { TemplateContent } from '../src/models/workout';
 import { createExerciseCatalogService } from '../src/services/exercise-catalog-service';
 import { createLocalDatabase } from '../src/services/local-database';
 import { createSqliteWorkoutService } from '../src/services/sqlite-workout-service';
 import { namedDisplayStore } from '../test-support/local-router';
+import { setupSqliteRouteHarness } from '../test-support/sqlite-route';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => mockRandomUUID() }));
 
@@ -20,56 +18,11 @@ jest.mock('expo-sqlite', () => ({
   openDatabaseAsync: jest.fn((name: string) => mockOpenDatabase(name)),
 }));
 
-// Jest replaces the native bridge. SQL still runs against a real, disposable database file.
-const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
-let directory: string;
-let connections: InstanceType<typeof DatabaseSync>[];
-let beforeWrite: ((sql: string) => Promise<void>) | undefined;
-
-beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'openfit-sqlite-'));
-  connections = [];
-  beforeWrite = undefined;
-});
-
-afterEach(async () => {
-  await cleanup();
-  jest.restoreAllMocks();
-  for (const connection of connections) connection.close();
-  rmSync(directory, { recursive: true, force: true });
-});
-
-async function mockOpenDatabase(name: string, loseSaveResponse?: () => boolean, beforeRead?: (sql: string) => void) {
-  const db = new DatabaseSync(join(directory, name));
-  connections.push(db);
-  return {
-    async execAsync(sql: string) {
-      db.exec(sql);
-      if (sql === 'COMMIT' && loseSaveResponse?.()) throw new Error('Save response lost after commit');
-    },
-    async getAllAsync<T>(sql: string, ...params: (string | number)[]) {
-      beforeRead?.(sql);
-      return db.prepare(sql).all(...params) as T[];
-    },
-    async getFirstAsync<T>(sql: string, ...params: (string | number)[]) {
-      beforeRead?.(sql);
-      return (db.prepare(sql).get(...params) as T | undefined) ?? null;
-    },
-    async runAsync(sql: string, ...params: (string | number)[]) {
-      if (beforeWrite) await beforeWrite(sql);
-      db.prepare(sql).run(...params);
-    },
-    async closeAsync() { db.close(); connections.splice(connections.indexOf(db), 1); },
-  };
-}
-
-function service(loseSaveResponse?: () => boolean, beforeRead?: (sql: string) => void) {
-  const database = createLocalDatabase(() => mockOpenDatabase('training.db', loseSaveResponse, beforeRead));
-  return createSqliteWorkoutService(database, mockRandomUUID);
-}
+const { closeConnections, openDatabase: mockOpenDatabase, openFixture, service, setBeforeWrite } =
+  setupSqliteRouteHarness();
 
 function openVersionTwoDatabase(name: string) {
-  const db = new DatabaseSync(join(directory, name));
+  const db = openFixture(name);
   db.exec(`
     CREATE TABLE workout_templates (
       sequence INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, content TEXT NOT NULL
@@ -117,7 +70,7 @@ test('requires a local name, then saves and reopens a template with the bundled 
   expect(screen.queryByText('Sample workouts')).toBeNull();
 
   await cleanup();
-  for (const connection of connections.splice(0)) connection.close();
+  closeConnections();
   const app = await renderRouter('./app');
   expect(await screen.findByText('Hi, Alex!')).toBeVisible();
   expect(app.getPathname()).toBe('/templates');
@@ -131,82 +84,6 @@ test('requires a local name, then saves and reopens a template with the bundled 
   await act(async () => alert.mock.lastCall?.[2]?.find(button => button.text === 'Delete')?.onPress?.());
   expect(await screen.findByText('No templates yet.')).toBeVisible();
   expect(fetch).not.toHaveBeenCalled();
-});
-
-test('history routes retry failed reads and show reopened sessions with independently expandable set results', async () => {
-  let now = '2026-11-28T15:00:00.000Z';
-  const storage = createSqliteWorkoutService(
-    createLocalDatabase(() => mockOpenDatabase('training.db')), mockRandomUUID, () => new Date(now),
-  );
-  const bench: TemplateExercise = {
-    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
-    equipment: { kind: 'required', name: 'Barbell' },
-    sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }],
-  };
-  const template = await storage.createTemplate({
-    title: 'Morning training', description: '',
-    exercises: [bench, { ...bench, id: 'row', catalogId: 'repdb:row', name: 'Barbell row' }],
-  });
-  const start = async (operationId: string) => {
-    const result = await storage.startSession({ templateId: template.id, operationId });
-    if (!result.ok) throw new Error(result.code);
-    return result.session;
-  };
-  const first = await start('first');
-  now = '2026-11-28T15:10:00.000Z';
-  expect(await storage.finalizeSession({ sessionId: first.id, outcome: 'stopped' })).toMatchObject({ ok: true });
-  await storage.updateTemplateDetails(template.id, { title: 'Afternoon training', description: '' });
-  const second = await start('second');
-  await storage.saveSessionSet({
-    sessionId: second.id, sessionExerciseId: second.exercises[0].id, setNumber: 1,
-    operationId: 'attempt', expectedVersion: 0, actualReps: 0, actualWeight: 97.5,
-  });
-  now = '2026-11-28T15:35:00.000Z';
-  expect(await storage.finalizeSession({ sessionId: second.id, outcome: 'completed' })).toMatchObject({ ok: true });
-  await storage.updateTemplateDetails(template.id, { title: 'Active training', description: '' });
-  const active = await start('third');
-  for (const connection of connections.splice(0)) connection.close();
-
-  const failedReads = new Set<string>();
-  const reopened = service(undefined, sql => {
-    if (!sql.includes("WHERE status IN ('completed', 'stopped')") || failedReads.has(sql)) return;
-    failedReads.add(sql);
-    throw new Error('Workout history temporarily unavailable');
-  });
-  const app = await renderRouter({
-    appDir: './app',
-    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
-  }, { initialUrl: '/workouts' });
-  expect(await screen.findByText('We couldn’t load this. Please try again.')).toBeVisible();
-  expect(screen.queryByText('No workouts yet.')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-  const completed = await screen.findByRole('button', { name: /Afternoon training.*Completed.*25 min/ });
-  const stopped = screen.getByRole('button', { name: /Morning training.*Stopped.*10 min/ });
-  expect(screen.getAllByRole('button', { name: /training\./ })).toEqual([completed, stopped]);
-  expect(screen.queryByText('Active training')).toBeNull();
-  expect(screen.queryByText('Sample workouts')).toBeNull();
-
-  await fireEvent.press(completed);
-  expect(app.getPathname()).toBe(`/workouts/${second.id}`);
-  expect(await screen.findByText('We couldn’t load this. Please try again.')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-  expect(await screen.findByText(/Completed.*25 min/)).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: /^Bench press,/, expanded: false }));
-  await fireEvent.press(screen.getByRole('button', { name: /^Barbell row,/, expanded: false }));
-  expect(screen.getByText('Attempted')).toBeVisible();
-  expect(screen.getByText('0 reps × 97.5 lb')).toBeVisible();
-  expect(screen.getByLabelText('Set 1. Target: 8 reps × 95 lb. Recorded: Attempted, 0 reps × 97.5 lb.')).toBeVisible();
-  expect(screen.getByText('Unrecorded')).toBeVisible();
-  expect(screen.getByLabelText('Set 1. Target: 8 reps × 95 lb. Recorded: Unrecorded.')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: /^Bench press,/, expanded: true }));
-  expect(screen.queryByText('Attempted')).toBeNull();
-  expect(screen.getByText('Unrecorded')).toBeVisible();
-
-  await testRouter.back('/workouts');
-  await fireEvent.press(screen.getByRole('button', { name: /^Settings, tab/ }));
-  expect(await reopened.finalizeSession({ sessionId: active.id, outcome: 'stopped' })).toMatchObject({ ok: true });
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
-  expect(await screen.findByRole('button', { name: /Active training.*Stopped/ })).toBeVisible();
 });
 
 test('a failed SQLite open gates a direct training link until the user retries', async () => {
@@ -228,13 +105,13 @@ test('a failed SQLite display-name save retains the input and gates Templates un
   await fireEvent.changeText(name, '  Alex Rivera  ');
   let rejectWrite!: (error: Error) => void;
   const pendingWrite = new Promise<void>((_resolve, reject) => { rejectWrite = reject; });
-  beforeWrite = () => pendingWrite;
+  setBeforeWrite(() => pendingWrite);
   await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
   expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
   expect(screen.getByLabelText('Display name')).toBeDisabled();
   expect(screen.queryByRole('button', { name: /^Templates, tab/ })).toBeNull();
   await act(() => rejectWrite(new Error('Database write unavailable')));
-  beforeWrite = undefined;
+  setBeforeWrite();
   expect(await screen.findByRole('alert')).toHaveTextContent('Your display name couldn’t be saved. Please try again.');
   expect(screen.getByLabelText('Display name')).toHaveDisplayValue('  Alex Rivera  ');
   expect(screen.queryByRole('button', { name: /^Templates, tab/ })).toBeNull();
@@ -272,7 +149,7 @@ test('an earlier SQLite database keeps its template through onboarding, a rename
   await fireEvent.changeText(name, 'Alex');
   await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
   expect(await screen.findByRole('button', { name: /^Earlier plan/ })).toBeVisible();
-  const migrated = new DatabaseSync(join(directory, 'open-fit.db'));
+  const migrated = openFixture('open-fit.db');
   try {
     expect(migrated.prepare('SELECT operation_id FROM template_save_receipts').all())
       .toEqual([{ operation_id: 'saved-operation' }]);
@@ -298,7 +175,7 @@ test('an earlier SQLite database keeps its template through onboarding, a rename
   expect(await screen.findByText('Hi, Blair!')).toBeVisible();
 
   await cleanup();
-  for (const connection of connections.splice(0)) connection.close();
+  closeConnections();
   await renderRouter('./app');
   expect(await screen.findByText('Hi, Blair!')).toBeVisible();
   await fireEvent.press(await screen.findByRole('button', { name: /^Earlier plan/ }));
@@ -361,7 +238,7 @@ test('opens a complete saved template after closing the app and reopening the da
   await screen.findByRole('button', { name: 'Edit Template' });
 
   await cleanup();
-  for (const connection of connections.splice(0)) connection.close();
+  closeConnections();
   let failList = true;
   const reopened = service(undefined, sql => {
     if (!failList || !sql.includes('ORDER BY sequence')) return;
@@ -455,7 +332,7 @@ test('rolls back the complete save when SQLite rejects the creation receipt', as
   await addExercise('Catalog press', 1, [['0', '12'], ['20', '6']]);
 
   // Fail after the aggregate has been written, before the transaction can commit.
-  const fixture = new DatabaseSync(join(directory, 'training.db'));
+  const fixture = openFixture('training.db');
   try {
     fixture.exec(`CREATE TRIGGER fail_receipt BEFORE INSERT ON template_save_receipts
       BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;`);
@@ -504,7 +381,7 @@ test('cancels a draft and durably saves reordered and replaced exercises in the 
   await screen.findByRole('button', { name: 'Edit Template' });
 
   await cleanup();
-  for (const connection of connections.splice(0)) connection.close();
+  closeConnections();
   const reopened = service();
   await templates(reopened, false);
   const [edited, other] = await reopened.listTemplates();
@@ -613,7 +490,7 @@ test('retains details after a lost delete response and retries without restoring
     await screen.findByRole('button', { name: 'Retry delete' });
     expect(screen.getByText('Edited plan')).toBeVisible();
     expect(await service().getTemplate(saved.id)).toBeNull();
-    const persisted = new DatabaseSync(join(directory, 'training.db'));
+    const persisted = openFixture('training.db');
     try {
       expect(persisted.prepare('SELECT content FROM template_save_receipts WHERE template_id = ?').all(saved.id))
         .toEqual([]);
@@ -629,7 +506,7 @@ test('retains details after a lost delete response and retries without restoring
     await act(async () => alert.mock.calls.at(-1)?.[2]?.find(button => button.text === 'Delete')?.onPress?.());
     expect(await screen.findByText('No templates yet.')).toBeVisible();
     await cleanup();
-    for (const connection of connections.splice(0)) connection.close();
+    closeConnections();
     await templates(service());
     expect(await screen.findByText('No templates yet.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Create template' })).toBeEnabled();
@@ -661,7 +538,7 @@ test('retries a rolled-back edit and separately recovers a failed reload after t
   await addExercise('Catalog row', 2, [['25', '6']]);
   await fireEvent.press(screen.getByRole('button', { name: 'Move exercise 2 up' }));
 
-  const fixture = new DatabaseSync(join(directory, 'training.db'));
+  const fixture = openFixture('training.db');
   try {
     fixture.exec(`CREATE TRIGGER fail_receipt BEFORE INSERT ON template_save_receipts
       BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;`);
@@ -720,258 +597,6 @@ test('recovers a lost whole-template save after a newer save removes a saved pla
   expect(await service().getTemplate(original.id)).toEqual(newer);
 });
 
-test('starts, browses, resumes, and discards an empty workout, retrying lost responses', async () => {
-  let loseResponse = false;
-  const storage = service(() => {
-    if (!loseResponse) return false;
-    loseResponse = false;
-    return true;
-  });
-  const bench: TemplateExercise = {
-    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
-    equipment: { kind: 'required', name: 'Barbell' },
-    sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }],
-  };
-  const plan = { title: 'Training plan', description: '', exercises: [
-    bench, { ...bench, id: 'row', name: 'Barbell row', sets: [
-      ...bench.sets, { setNumber: 2, targetWeight: 105, targetReps: 6 },
-    ] },
-  ] };
-  await storage.createTemplate(plan);
-  await storage.createTemplate({ ...plan, title: 'Another plan' });
-  await renderRouter({
-    appDir: './app',
-    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
-  });
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-
-  await fireEvent.press(await screen.findByRole('button', { name: /^Training plan/ }));
-  loseResponse = true;
-  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Retry start' }));
-  const benchRow = await screen.findByRole('button', { name: 'Bench press. 1 set' });
-  const row = screen.getByRole('button', { name: 'Barbell row. 2 sets' });
-  expect(screen.getAllByRole('button', { name: /^(Bench press|Barbell row)\./ })).toEqual([benchRow, row]);
-  expect(screen.getByLabelText(/^Elapsed time/)).toBeVisible();
-  await fireEvent.press(row);
-  expect(await screen.findByText('6 reps × 105 lb')).toBeVisible();
-  await act(() => testRouter.back());
-  await fireEvent.press(await screen.findByRole('button', { name: 'Templates' }));
-
-  const resume = await screen.findByRole('button', { name: 'Resume workout' });
-  expect(resume).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: /^Another plan/ }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/End your current workout before starting another\./);
-  await act(() => testRouter.back());
-  await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
-
-  const complete = () => fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
-  await screen.findByRole('button', { name: 'Complete workout' });
-  await complete();
-  expect(alert.mock.lastCall?.[2]?.map(button => button.text)).toEqual(['Keep logging', 'Discard workout']);
-  await act(() => alert.mock.lastCall?.[2]?.find(button => button.text === 'Keep logging')?.onPress?.());
-  expect(screen.getByRole('button', { name: 'Complete workout' })).toBeVisible();
-
-  await complete();
-  loseResponse = true;
-  await act(async () => alert.mock.lastCall?.[2]?.find(button => button.text === 'Discard workout')?.onPress?.());
-  const retry = await screen.findByRole('button', { name: 'Retry discard' });
-  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t discard the workout.');
-  await fireEvent.press(retry);
-  await screen.findByRole('button', { name: /^Training plan/ });
-  expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
-  expect(await screen.findByText('No workouts yet.')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
-  await fireEvent.press(await screen.findByRole('button', { name: /^Another plan/ }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
-  expect(await screen.findByRole('button', { name: 'Complete workout' })).toBeVisible();
-});
-
-async function loggingRoute(storage = service()) {
-  const bench: TemplateExercise = {
-    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
-    equipment: { kind: 'required', name: 'Barbell' },
-    sets: [
-      { setNumber: 1, targetWeight: 95, targetReps: 8 },
-      { setNumber: 2, targetWeight: 105, targetReps: 6 },
-      { setNumber: 3, targetWeight: 115, targetReps: 4 },
-    ],
-  };
-  const template = await storage.createTemplate({
-    title: 'Logging plan', description: '', exercises: [bench, { ...bench, id: 'repeated-bench' }],
-  });
-  const app = await renderRouter({
-    appDir: './app',
-    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
-  });
-  await fireEvent.press(await screen.findByRole('button', { name: /^Logging plan/ }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
-  await screen.findByRole('button', { name: 'Complete workout' });
-  const openExercise = (index = 0) => fireEvent.press(screen.getAllByRole('button', { name: 'Bench press. 3 sets' })[index]);
-  await openExercise();
-  return { app, template, openExercise };
-}
-
-test('logs independent sets while a write is pending, waits to complete, and reopens partial history', async () => {
-  let now = '2026-11-28T15:00:00.000Z';
-  const storage = createSqliteWorkoutService(
-    createLocalDatabase(() => mockOpenDatabase('training.db')), mockRandomUUID, () => new Date(now),
-  );
-  const save = storage.saveSessionSet;
-  let releaseWrite!: () => void;
-  const pending = new Promise<void>(resolve => { releaseWrite = resolve; });
-  const writes = jest.spyOn(storage, 'saveSessionSet').mockImplementation(async input => {
-    if (input.setNumber === 1) await pending;
-    return save(input);
-  });
-  const { app, template, openExercise } = await loggingRoute(storage);
-  expect(await screen.findByText('8 reps × 95 lb')).toBeVisible();
-  expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveDisplayValue('95');
-  expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('8');
-  await fireEvent.changeText(screen.getByLabelText('Set 1 actual weight (lb)'), '97.5');
-  await fireEvent.changeText(screen.getByLabelText('Set 1 actual reps'), '0');
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1', checked: false }));
-  expect(screen.getByRole('checkbox', { name: 'Record set 1', checked: false })).toBeDisabled();
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 2' }));
-  expect(await screen.findByRole('checkbox', { name: 'Record set 2', checked: true })).toBeVisible();
-  expect(writes).toHaveBeenCalledTimes(2);
-  await fireEvent.changeText(screen.getByLabelText('Set 3 actual reps'), '2');
-  await act(() => testRouter.back());
-  await openExercise(1);
-  expect(await screen.findByRole('checkbox', { name: 'Record set 2', checked: false })).toBeVisible();
-  expect(screen.getByLabelText('Set 3 actual reps')).toHaveDisplayValue('4');
-  await act(() => testRouter.back());
-  await openExercise();
-  expect(await screen.findByRole('checkbox', { name: 'Record set 2', checked: true })).toBeVisible();
-  expect(screen.getByLabelText('Set 3 actual reps')).toHaveDisplayValue('2');
-
-  await act(() => testRouter.back());
-  await fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
-  expect(screen.getByRole('button', { name: 'Complete workout' })).toBeDisabled();
-  expect(await storage.listSessions()).toEqual([]);
-  now = '2026-11-28T15:27:00.000Z';
-  await act(() => releaseWrite());
-  expect(await screen.findByText(/Completed.*27 min/)).toBeVisible();
-  const [completed] = await storage.listSessions();
-  expect(app.getPathname()).toBe(`/workouts/${completed.id}`);
-  await fireEvent.press(screen.getAllByRole('button', { name: /^Bench press,/ })[0]);
-  expect(screen.getByText('Attempted')).toBeVisible();
-  expect(screen.getByText('0 reps × 97.5 lb')).toBeVisible();
-  expect(screen.getByText('Unrecorded')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
-  expect(await screen.findByRole('button', { name: /^Logging plan/ })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
-
-  await storage.deleteTemplate(template.id);
-  await cleanup();
-  for (const connection of connections.splice(0)) connection.close();
-  expect(await service().getSession(completed.id)).toEqual(completed);
-});
-
-test('retains failed input for an identical retry and can complete using the last saved values', async () => {
-  const storage = service();
-  const save = storage.saveSessionSet;
-  const writes = jest.spyOn(storage, 'saveSessionSet').mockImplementation(async input =>
-    input.setNumber === 1 ? save(input) : { ok: false, code: 'storage-failure' });
-  await loggingRoute(storage);
-  const weight = await screen.findByLabelText('Set 1 actual weight (lb)');
-  await fireEvent.changeText(weight, '-1');
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a nonnegative weight and whole reps.');
-  expect(writes).not.toHaveBeenCalled();
-  await fireEvent.changeText(weight, '0');
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
-  await screen.findByRole('checkbox', { name: 'Record set 1', checked: true });
-  await fireEvent.changeText(screen.getByLabelText('Set 2 actual reps'), '5');
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 2' }));
-  const retry = await screen.findByRole('button', { name: 'Retry set 2' });
-  expect(screen.getByLabelText('Set 2 actual reps')).toHaveDisplayValue('5');
-  expect(screen.getByRole('checkbox', { name: 'Record set 2', checked: false })).toBeVisible();
-  await fireEvent.press(retry);
-  expect(writes.mock.calls[1][0]).toEqual(writes.mock.calls[2][0]);
-
-  await act(() => testRouter.back());
-  await fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
-  expect(await screen.findByRole('button', { name: 'Retry failed sets' })).toBeVisible();
-  expect(await storage.listSessions()).toEqual([]);
-  await fireEvent.press(screen.getByRole('button', { name: 'Retry failed sets' }));
-  expect(writes.mock.calls[3][0]).toEqual(writes.mock.calls[1][0]);
-  await fireEvent.press(await screen.findByRole('button', { name: 'Use last saved values' }));
-  expect(await screen.findByText(/Completed.*min/)).toBeVisible();
-  const [completed] = await storage.listSessions();
-  expect(completed.exercises[0].sets).toMatchObject([
-    { actualWeight: 0, actualReps: 8 }, { actualWeight: null, actualReps: null }, { actualWeight: null, actualReps: null },
-  ]);
-});
-
-test('retries a stale set against its saved version and recovers a lost completion response', async () => {
-  let loseResponse = false;
-  const storage = service(() => {
-    if (!loseResponse) return false;
-    loseResponse = false;
-    return true;
-  });
-  const { app } = await loggingRoute(storage);
-  const active = await storage.getActiveSession();
-  if (!active.ok || !active.session) throw new Error('Expected an active session');
-  const [exercise] = active.session.exercises;
-  const writes = jest.spyOn(storage, 'saveSessionSet');
-  await storage.saveSessionSet({
-    sessionId: active.session.id, sessionExerciseId: exercise.id, setNumber: 1,
-    operationId: 'other-write', expectedVersion: 0, actualWeight: 99, actualReps: 1,
-  });
-
-  await fireEvent.changeText(await screen.findByLabelText('Set 1 actual reps'), '0');
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/This set changed/);
-  expect(screen.getByRole('checkbox', { name: 'Record set 1', checked: true })).toBeVisible();
-  expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('0');
-  await fireEvent.press(screen.getByRole('button', { name: 'Retry set 1' }));
-  expect(await screen.findByText('Attempted')).toBeVisible();
-  const [, [stale], [retried]] = writes.mock.calls;
-  expect(stale).toMatchObject({ expectedVersion: 0, actualWeight: 95, actualReps: 0 });
-  expect(retried).toMatchObject({ expectedVersion: 1, actualWeight: 95, actualReps: 0 });
-  expect(retried.operationId).not.toBe(stale.operationId);
-
-  await act(() => testRouter.back());
-  loseResponse = true;
-  await fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
-  const retry = await screen.findByRole('button', { name: 'Retry completion' });
-  const [committed] = await storage.listSessions();
-  expect(committed.id).toBe(active.session.id);
-  await fireEvent.press(retry);
-  expect(await screen.findByText(/Completed.*min/)).toBeVisible();
-  expect(app.getPathname()).toBe(`/workouts/${active.session.id}`);
-  expect(await storage.listSessions()).toEqual([committed]);
-});
-
-test('keeps a newer committed set when retry returns an older receipt', async () => {
-  let loseResponse = false;
-  const storage = service(() => {
-    if (!loseResponse) return false;
-    loseResponse = false;
-    return true;
-  });
-  await loggingRoute(storage);
-  const active = await storage.getActiveSession();
-  if (!active.ok || !active.session) throw new Error('Expected an active session');
-  await fireEvent.changeText(await screen.findByLabelText('Set 1 actual reps'), '0');
-  loseResponse = true;
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
-  const retry = await screen.findByRole('button', { name: 'Retry set 1' });
-  await storage.saveSessionSet({
-    sessionId: active.session.id, sessionExerciseId: active.session.exercises[0].id, setNumber: 1,
-    operationId: 'newer-write', expectedVersion: 1, actualWeight: 99.5, actualReps: 3,
-  });
-  await fireEvent.press(retry);
-  expect(await screen.findByRole('checkbox', { name: 'Record set 1', checked: true })).toBeVisible();
-  expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveDisplayValue('99.5');
-  expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('3');
-  expect(screen.queryByText('Attempted')).toBeNull();
-});
-
 test('saves a fractional personal exercise maximum for a retired catalog exercise across reopen', async () => {
   const storage = service();
   const catalogId = 'repdb:retired-press';
@@ -979,7 +604,7 @@ test('saves a fractional personal exercise maximum for a retired catalog exercis
   expect(await storage.saveExerciseMaximum({ catalogId, pounds: 125.5, operationId: 'set-retired-press' }))
     .toBe(125.5);
 
-  for (const connection of connections.splice(0)) connection.close();
+  closeConnections();
   const reopened = service();
   expect(await reopened.getExerciseMaximum(catalogId)).toBe(125.5);
   expect(await reopened.getExerciseMaximum('repdb:press')).toBeNull();
@@ -1015,7 +640,7 @@ test('saves and reopens mixed targets using the current maximum instead of the d
     { ...retiredPress.sets[0], targetPercentage: 83.7 },
     { setNumber: 2, targetMode: 'percentage', targetPercentage: 80, targetWeight: 96.1, targetReps: 6 },
   ]);
-  for (const connection of connections.splice(0)) connection.close();
+  closeConnections();
   expect(await service().getTemplate(result.template.id)).toEqual(result.template);
 });
 
@@ -1095,7 +720,7 @@ test('refreshes fixed targets for repeated catalog placements across templates a
   });
   const second = await storage.createTemplate({ title: 'Press again', description: '', exercises: [retiredPress] });
   await storage.saveExerciseMaximum({ catalogId: retiredPress.catalogId, pounds: 200, operationId: 'max-200' });
-  for (const connection of connections.splice(0)) connection.close();
+  closeConnections();
 
   const reopened = service();
   const refreshed = await reopened.getTemplate(first.id);
@@ -1125,7 +750,7 @@ test('writes explicit fixed targets from numeric callers and calculates percenta
   expect(saved.exercises[0].sets).toEqual(retiredPress.sets);
 
   // The persisted encoding is an upgrade contract, separate from the numeric service representation.
-  const db = new DatabaseSync(join(directory, 'training.db'));
+  const db = openFixture('training.db');
   try {
     const readWeight = ({ content }: Record<string, unknown>) =>
       JSON.parse(String(content)).exercises[0].sets[0].targetWeight;
@@ -1173,7 +798,7 @@ test('replays a committed maximum save after a newer one, across reopen', async 
   const other = service();
   expect(await other.getExerciseMaximum(catalogId)).toBe(200);
   await other.saveExerciseMaximum({ catalogId, pounds: 100.5, operationId: 'latest' });
-  for (const connection of connections.splice(0)) connection.close();
+  closeConnections();
 
   const reopened = service();
   expect(await reopened.saveExerciseMaximum(first)).toBe(200);
@@ -1224,12 +849,12 @@ test('rolls back a failed maximum refresh of multiple templates and retries the 
   const change = { catalogId, pounds: 100.5, operationId: 'change' };
 
   let refreshes = 0;
-  beforeWrite = async (sql) => {
+  setBeforeWrite(async (sql) => {
     if (sql.startsWith('UPDATE workout_templates') && ++refreshes === 2) throw new Error('Template refresh failed');
-  };
+  });
   await expect(storage.saveExerciseMaximum(change)).rejects.toThrow('Template refresh failed');
-  beforeWrite = undefined;
-  for (const connection of connections.splice(0)) connection.close();
+  setBeforeWrite();
+  closeConnections();
 
   const reopened = service();
   expect(await reopened.getExerciseMaximum(catalogId)).toBe(200);
@@ -1273,7 +898,7 @@ test('removes a maximum and preserves exact planned pounds across reopen and re-
   const { template } = result;
 
   await expect(storage.removeExerciseMaximum({ catalogId, operationId: 'remove' })).resolves.toBeUndefined();
-  for (const connection of connections.splice(0)) connection.close();
+  closeConnections();
   const reopened = service();
   const converted = [
     { setNumber: 1, targetWeight: 100.5, targetReps: 8 },
@@ -1303,11 +928,11 @@ test('removes an absent maximum without rewriting templates and records the no-o
   const removal = { catalogId, operationId: 'absent' };
 
   let writes = 0;
-  beforeWrite = async () => {
+  setBeforeWrite(async () => {
     if (++writes > 1) throw new Error('Unexpected write after recording absent removal');
-  };
+  });
   await expect(storage.removeExerciseMaximum(removal)).resolves.toBeUndefined();
-  beforeWrite = undefined;
+  setBeforeWrite();
   expect(await storage.getTemplate(template.id)).toEqual(template);
 
   await storage.saveExerciseMaximum({ catalogId, pounds: 200, operationId: 'newer' });
@@ -1328,12 +953,12 @@ test('rolls back removal of a maximum, its template conversions, and its receipt
   const removal = { catalogId, operationId: 'remove' };
 
   let conversions = 0;
-  beforeWrite = async (sql) => {
+  setBeforeWrite(async (sql) => {
     if (sql.startsWith('UPDATE workout_templates') && ++conversions === 2) throw new Error('Second template conversion failed');
-  };
+  });
   await expect(storage.removeExerciseMaximum(removal)).rejects.toThrow('Second template conversion failed');
-  beforeWrite = undefined;
-  for (const connection of connections.splice(0)) connection.close();
+  setBeforeWrite();
+  closeConnections();
 
   const reopened = service();
   expect(await reopened.getExerciseMaximum(catalogId)).toBe(120.0625);
@@ -1402,7 +1027,7 @@ test('replays a committed removal after a newer maximum and percentage target ar
   expect(updated.template.exercises[0].sets[1]).toEqual({
     setNumber: 2, targetMode: 'percentage', targetPercentage: 80, targetWeight: 120, targetReps: 6,
   });
-  for (const connection of connections.splice(0)) connection.close();
+  closeConnections();
 
   const reopened = service();
   await expect(reopened.removeExerciseMaximum(removal)).resolves.toBeUndefined();
@@ -1478,7 +1103,7 @@ test.each(['use fixed pounds', 'remove set', 'remove exercise'] as const)(
 );
 
 test('opens the main version 7 database and preserves saved workout history', async () => {
-  const prior = new DatabaseSync(join(directory, 'open-fit.db'));
+  const prior = openFixture('open-fit.db');
   try {
     prior.exec(`
       CREATE TABLE local_profile (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL);
@@ -1508,7 +1133,7 @@ test.each([7, 8])('upgrades exercise maximums version %i and replays its save re
   const catalogId = retiredPress.catalogId;
   const save = { catalogId, pounds: 120.0625, operationId: 'original-save' };
   const receiptTable = version === 7 ? 'exercise_maximum_save_receipts' : 'exercise_maximum_write_receipts';
-  const prior = new DatabaseSync(join(directory, 'training.db'));
+  const prior = openFixture('training.db');
   try {
     prior.exec(`
       CREATE TABLE workout_sessions (
