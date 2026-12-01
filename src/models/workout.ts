@@ -91,7 +91,10 @@ export interface WorkoutSession extends WorkoutSessionSnapshot {
 }
 
 export function hasRecordedSets(session: Pick<WorkoutSessionSnapshot, 'exercises'>): boolean {
-  return session.exercises.some(exercise => exercise.sets.some(set => set.actualReps !== null));
+  for (const exercise of session.exercises) {
+    if (exercise.sets.some(set => set.actualReps !== null)) return true;
+  }
+  return false;
 }
 
 export type TemplateContent = Omit<WorkoutTemplate, 'id'>;

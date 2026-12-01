@@ -6,6 +6,11 @@ import { useTheme } from '../viewmodels/theme';
 import { useWorkouts } from '../viewmodels/workout-provider';
 import { Button, Copy, FormError, RuledList } from './ui';
 
+const actualFields = [
+  { name: 'reps', label: 'Actual reps', keyboard: 'number-pad' },
+  { name: 'weight', label: 'Actual weight (lb)', keyboard: 'decimal-pad' },
+] as const;
+
 export function WorkoutSetRows({ sessionId, exercise }: { sessionId: string; exercise: SessionExercise }) {
   return <RuledList>
     {exercise.sets.map(set =>
@@ -18,24 +23,37 @@ function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exer
   const { logging } = useWorkouts();
   const row = logging.setRow(sessionId, exerciseId, set);
   const number = set.setNumber;
+  const checkboxColors = {
+    borderColor: row.checked ? colors.accent : colors.secondary,
+    backgroundColor: row.checked ? colors.accent : colors.background,
+  };
+  const inputColors = {
+    color: colors.text,
+    borderColor: colors.secondary,
+    backgroundColor: row.editable ? colors.background : colors.surface,
+  };
+
+  function toggleRecorded() {
+    if (!row.checked) {
+      void row.record();
+      return;
+    }
+    void row.clear();
+    Keyboard.dismiss();
+  }
 
   return <View style={[styles.row, { borderBottomColor: colors.border }]}>
     <View style={styles.header}>
       <Copy kind="heading">Set {number}</Copy>
-      <Pressable accessibilityRole="checkbox" accessibilityLabel={`Record set ${number}`}
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityLabel={`Record set ${number}`}
         accessibilityHint={row.checked ? 'Uncheck to clear actual weight and reps' : undefined}
         accessibilityState={{ checked: row.checked, disabled: !row.canToggle, busy: row.pending }}
-        disabled={!row.canToggle} onPress={() => {
-          if (row.checked) {
-            void row.clear();
-            Keyboard.dismiss();
-          } else {
-            void row.record();
-          }
-        }}
+        disabled={!row.canToggle}
+        onPress={toggleRecorded}
         style={({ pressed }) => [styles.checkHitArea, { opacity: pressed ? 0.6 : 1 }]}>
-        <View style={[styles.check, { borderColor: row.checked ? colors.accent : colors.secondary,
-          backgroundColor: row.checked ? colors.accent : colors.background }]}>
+        <View style={[styles.check, checkboxColors]}>
           {row.checked && <Ionicons name="checkmark" size={18} color={colors.onAccent} accessible={false} />}
         </View>
       </Pressable>
@@ -46,22 +64,21 @@ function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exer
         <Copy kind="value">{`${set.targetReps} reps × ${set.targetWeight} lb`}</Copy>
       </View>
       <View style={styles.fields}>
-        {(['reps', 'weight'] as const).map(field => {
-          const weight = field === 'weight';
-          const label = weight ? 'Actual weight (lb)' : 'Actual reps';
-          return <View key={field} style={styles.field}>
+        {actualFields.map(({ name, label, keyboard }) => (
+          <View key={name} style={styles.field}>
             <Copy kind="label">{label}</Copy>
             <TextInput
               accessibilityLabel={`Set ${number} ${label.toLowerCase()}`}
-              value={row.values[field]} onChangeText={value => row.change(field, value)}
+              value={row.values[name]}
+              onChangeText={value => row.change(name, value)}
               onBlur={() => void row.correct()}
-              keyboardType={weight ? 'decimal-pad' : 'number-pad'}
-              editable={row.editable} accessibilityState={{ disabled: !row.editable }}
-              style={[styles.input, { color: colors.text, borderColor: colors.secondary,
-                backgroundColor: row.editable ? colors.background : colors.surface }]}
+              keyboardType={keyboard}
+              editable={row.editable}
+              accessibilityState={{ disabled: !row.editable }}
+              style={[styles.input, inputColors]}
             />
-          </View>;
-        })}
+          </View>
+        ))}
       </View>
     </View>
     {row.attempted && <Copy kind="label">Attempted</Copy>}
