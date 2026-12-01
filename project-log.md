@@ -8,4 +8,5 @@
 | 11/26/26 | Started on logging sessions                        | 1           |
 | 11/28/26 | Continued working on logging and tracking maximums | 1.5         |
 | 11/29/26 | Implement logging and tracking maximums            | 2.0         |
+| 11/30/26 | Continue implementing logging and maximum tracking | 2.5         |
 |          |                                                    |             |
