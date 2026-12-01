@@ -1,5 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useIsFocused } from 'expo-router';
+import { AppState } from 'react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWorkouts } from './workout-provider';
 import { useResource } from './workouts';
@@ -111,14 +112,23 @@ export function useEndWorkout(sessionId: string) {
   return { complete, discard, ending, finished, retryAction, failedSets, error };
 }
 
-export function useWorkoutElapsedTime(startedAt: string) {
+export function useWorkoutElapsedTime(startedAt: string, focused: boolean) {
   const [now, setNow] = useState(Date.now);
-  const focused = useIsFocused();
   useEffect(() => {
     if (!focused) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    function updateClock(state: typeof AppState.currentState) {
+      clearInterval(timer);
+      if (state === 'inactive' || state === 'background') return;
+      setNow(Date.now());
+      timer = setInterval(() => setNow(Date.now()), 1000);
+    }
+    const subscription = AppState.addEventListener('change', updateClock);
+    updateClock(AppState.currentState);
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
   }, [focused]);
 
   const elapsedSeconds = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));

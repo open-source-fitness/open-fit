@@ -2,9 +2,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/js-tabs';
 import { PlatformPressable } from 'expo-router/react-navigation';
 import { chrome } from '../../src/theme/palette';
+import { useResumeWorkoutOnForeground } from '../../src/viewmodels/workout-foreground';
 import { useWorkouts } from '../../src/viewmodels/workout-provider';
 
 export default function TabsLayout() {
+  useResumeWorkoutOnForeground();
   const { savingTemplate } = useWorkouts();
   return (
     <Tabs
