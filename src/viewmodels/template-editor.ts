@@ -14,7 +14,6 @@ interface DraftSet {
 export interface TemplateDraft {
   title: string;
   description: string;
-  readonly targetConversionId?: string;
   exercises: readonly (Omit<TemplateContent['exercises'][number], 'sets'> & {
     readonly sets: readonly DraftSet[];
   })[];

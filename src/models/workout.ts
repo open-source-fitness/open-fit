@@ -78,6 +78,8 @@ export type SessionSet = PlannedSet & { readonly version: number } & SessionSetP
 
 export interface TemplateExercise<Set = TemplateSet> extends CatalogExercise {
   readonly id: string;
+  // Identifies the latest maximum removal that converted a target in this placement.
+  readonly targetConversionId?: string;
   readonly sets: readonly Set[];
 }
 
@@ -121,8 +123,6 @@ export function createSessionExercise(
 
 export interface WorkoutTemplate {
   readonly createdAt?: string;
-  // Identifies the latest maximum removal that converted a target in this template.
-  readonly targetConversionId?: string;
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -190,6 +190,5 @@ export function validateTemplate(content: TemplateContent<TemplateSetInput>): Te
     });
     return { ...snapshotExercise(exercise), id: exercise.id, sets };
   });
-  const { targetConversionId } = content;
-  return { ...details, exercises, ...(targetConversionId === undefined ? {} : { targetConversionId }) };
+  return { ...details, exercises };
 }

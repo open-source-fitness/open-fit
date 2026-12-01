@@ -1030,9 +1030,8 @@ test('removes a maximum and preserves exact planned pounds across reopen and re-
   expect(await reopened.getExerciseMaximum(catalogId)).toBeNull();
   expect(await reopened.getTemplate(template.id)).toEqual({
     ...template,
-    targetConversionId: 'remove',
     exercises: template.exercises.map(exercise => exercise.catalogId === catalogId
-      ? { ...exercise, sets: converted }
+      ? { ...exercise, sets: converted, targetConversionId: 'remove' }
       : exercise),
   });
   expect(await reopened.getExerciseMaximum(unrelated.catalogId)).toBe(100.5);
@@ -1143,7 +1142,9 @@ test('replays a committed removal after a newer maximum and percentage target ar
   const current = await other.getTemplate(result.template.id);
   if (!current) throw new Error('Expected the converted template');
   const updated = await other.saveTemplate({
-    mode: 'update', id: result.template.id, content: { ...draft, targetConversionId: current.targetConversionId },
+    mode: 'update', id: result.template.id, content: {
+      ...draft, exercises: [{ ...current.exercises[0], sets: draft.exercises[0].sets }],
+    },
   });
   if (!updated.ok) throw new Error(updated.code);
   expect(updated.template.exercises[0].sets[1]).toEqual({
@@ -1197,6 +1198,32 @@ test('flags a stale percentage draft after removal and re-addition until the use
   const latest = await reopened.saveTemplate({ mode: 'update', id, content: { ...current, title: 'Draft edit' } });
   expect(latest).toEqual({ ok: true, template: { ...current, title: 'Draft edit' } });
 });
+
+test.each(['use fixed pounds', 'remove set', 'remove exercise'] as const)(
+  'saves a stale draft with an unrelated percentage target after choosing to %s', async resolution => {
+    const storage = service();
+    const press = percentagePress(80);
+    const other = { ...press.exercises[0], id: 'squat', catalogId: 'repdb:squat' } as const;
+    await storage.saveExerciseMaximum({ catalogId: retiredPress.catalogId, pounds: 100, operationId: 'press-maximum' });
+    await storage.saveExerciseMaximum({ catalogId: other.catalogId, pounds: 200, operationId: 'squat-maximum' });
+    const saved = await storage.saveTemplate({ mode: 'create', content: { ...press, exercises: [...press.exercises, other] } });
+    if (!saved.ok) throw new Error(saved.code);
+    const [benchPress, squat] = saved.template.exercises;
+
+    await storage.removeExerciseMaximum({ catalogId: retiredPress.catalogId, operationId: 'remove-press-maximum' });
+    await storage.saveExerciseMaximum({ catalogId: retiredPress.catalogId, pounds: 120, operationId: 'new-press-maximum' });
+    const fixed = { setNumber: 2, targetWeight: 80, targetReps: 6 };
+    const sets = resolution === 'use fixed pounds' ? [benchPress.sets[0], fixed] : [benchPress.sets[0]];
+    const exercises = resolution === 'remove exercise' ? [squat] : [{ ...benchPress, sets }, squat];
+    const result = await storage.saveTemplate({ mode: 'update', id: saved.template.id, content: { ...saved.template, exercises } });
+
+    if (!result.ok) throw new Error(result.code);
+    expect(result.template.exercises.map(exercise => exercise.id)).toEqual(exercises.map(exercise => exercise.id));
+    expect(result.template.exercises.at(-1)?.sets).toEqual(squat.sets);
+    expect(result.template.exercises.find(exercise => exercise.id === benchPress.id)?.sets.some(set => set.targetMode === 'percentage'))
+      .toBe(resolution === 'remove exercise' ? undefined : false);
+  },
+);
 
 test('opens the main version 7 database and preserves saved workout history', async () => {
   const prior = new DatabaseSync(join(directory, 'open-fit.db'));
