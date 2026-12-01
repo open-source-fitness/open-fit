@@ -14,7 +14,7 @@ const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof impor
 export function setupSqliteRouteHarness() {
   let directory: string;
   const connections: InstanceType<typeof DatabaseSync>[] = [];
-  let beforeWrite: (() => Promise<void>) | undefined;
+  let beforeWrite: ((sql: string) => Promise<void>) | undefined;
 
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'openfit-sqlite-'));
@@ -44,16 +44,16 @@ export function setupSqliteRouteHarness() {
         db.exec(sql);
         if (sql === 'COMMIT' && loseSaveResponse?.()) throw new Error('Save response lost after commit');
       },
-      async getAllAsync<T>(sql: string, ...params: (string | number)[]) {
+      async getAllAsync<T>(sql: string, ...params: (string | number | null)[]) {
         beforeRead?.(sql);
         return db.prepare(sql).all(...params) as T[];
       },
-      async getFirstAsync<T>(sql: string, ...params: (string | number)[]) {
+      async getFirstAsync<T>(sql: string, ...params: (string | number | null)[]) {
         beforeRead?.(sql);
         return (db.prepare(sql).get(...params) as T | undefined) ?? null;
       },
-      async runAsync(sql: string, ...params: (string | number)[]) {
-        if (beforeWrite) await beforeWrite();
+      async runAsync(sql: string, ...params: (string | number | null)[]) {
+        if (beforeWrite) await beforeWrite(sql);
         db.prepare(sql).run(...params);
       },
       async closeAsync() { db.close(); connections.splice(connections.indexOf(db), 1); },
@@ -65,7 +65,7 @@ export function setupSqliteRouteHarness() {
     return createSqliteWorkoutService(database, randomUUID);
   }
 
-  function setBeforeWrite(callback?: () => Promise<void>) {
+  function setBeforeWrite(callback?: (sql: string) => Promise<void>) {
     beforeWrite = callback;
   }
 
