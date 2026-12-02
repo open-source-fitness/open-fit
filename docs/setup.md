@@ -5,6 +5,7 @@
 - Node.js 24 (`.nvmrc`) and npm. With nvm, run `nvm install` and `nvm use`.
 - Expo Go supporting SDK 58 on an iPhone or Android device.
 - A computer and phone on the same Wi-Fi network when using Expo Go over LAN.
+- (Optional) ...
 
 For SDK upgrades, follow [Expo's guide](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/),
 then run `npx expo install --fix` and `npx expo-doctor`.
@@ -15,114 +16,92 @@ environment file.
 
 ## Install and launch
 
+### Installing
+
+Run the following commands:
+
 ```sh
 git clone https://github.com/open-source-fitness/open-fit.git
 cd open-fit
 npm ci
-npm start
 ```
 
-`npm start` runs `expo start --go` on port 8081 by default; keep this terminal running.
-`npm ci` also generates Metro's illustration index from the pinned RepDB
-package. Run `npm run postinstall` to regenerate it after an install with
-lifecycle scripts disabled.
+`npm start` runs `expo start --go` on port 8081 by default. This starts a development server that allow you to run the application through Expo Go without a full app build.
 
-1. Install the matching Expo Go build; sign into Expo Go and the CLI if prompted
-   (`npx expo login`). Android builds are at [Expo Go downloads](https://expo.dev/go).
+`npm ci` installs the dependencies exactly as they appear in `package-lock.json`. 
+
+### Launching
+
+1. Run `npm start`. You should see something like the following output, followed by a QR Coce:
+   ```sh
+   > openfit@0.1.0 start
+   > expo start --go
+
+   env: load .env
+   env: export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_SUPABASE_URL
+   Starting project at ~/../cs301r-os/open-fit
+   Starting Metro Bundler
+
+   ```
+
 2. Join the computer's Wi-Fi network. On iPhone, scan the terminal QR code with
    Camera and open in Expo Go; on Android, scan from Expo Go.
-3. Allow local network access if prompted. Stop the server with Ctrl+C.
-
-For configured simulators/emulators, use `npm run ios` (Xcode) or
-`npm run android` (Android Studio).
-If LAN access fails, check permissions, VPN, firewall, and Wi-Fi device isolation.
-Alternatively, install `npm install --global @expo/ngrok` and run
-`npm start -- --tunnel`; tunneling requires internet.
+3. Allow local network access if prompted. 
+4. When finished, stop the server with Ctrl+C.
 
 ## Checks
+
+There are 3 main tests to run right off the bat:
+
 
 ```sh
 npm run typecheck
 npm test
 npx expo-doctor
-EXPO_OFFLINE=1 EXPO_NO_DOTENV=1 npx expo export --platform ios --platform android --output-dir dist
 ```
 
-These commands check types, Jest behavior, Expo dependencies, and native JavaScript bundles.
-
-Run `npx expo install --check` to check installed package versions against the
-project's Expo SDK. Expo Doctor reports how many of its project diagnostics pass.
-
-## Local template storage development
-
-Run `npm test -- --runTestsByPath __tests__/sqlite-template-creation.test.tsx`
-to test the existing routes against disposable database files. Node's SQLite
-engine runs the app's SQL through a stub for the Expo native bridge. The
-test suite covers onboarding, renaming, migration of an existing local database,
-template CRUD, reorder, cancel, reopen, rollback, and retry after a commit.
-
-The display name and workout templates share one versioned database. Each
-template is stored as one row with its exercise snapshots and ordered sets.
-Save receipts commit with the template so a retry from the same open draft can
-recover its result without reversing a newer edit. Deletion removes the template
-and its receipts in one transaction. It retains the template ID so delayed saves
-cannot restore it.
-
-## Device review
-
-Use a supported physical device for the offline acceptance audit. Start from a
-fresh checkout and run `npm ci` while the build computer is online. Set up Android
-Studio and its SDK for Android, or Xcode and CocoaPods for iOS. A physical iPhone
-requires an Apple signing identity and a provisioning profile for the device.
-An emulator or simulator can be used for a rehearsal.
-
-In your disposable checkout, set `expo.android.package` or
-`expo.ios.bundleIdentifier` in `app.json` to an unused test identifier before
-generating the native project. Keep this identifier out of commits. Before
-running the command, connect the test device over USB, enable airplane mode,
-and turn Wi-Fi off. The command can launch the app immediately after installing
-it. Keep Metro stopped throughout.
-
+`npm run typecheck` ensures that  the Typescript types are correct and the project can be compiled into Javascript. Successful output shows the command info with no output:
 ```sh
-# Android
-npx expo run:android --variant release --device --no-bundler
+> openfit@0.1.0 typecheck
+> tsc --noEmit
 
-# iOS
-npx expo run:ios --configuration Release --device --no-bundler
+```
+If typecheck fails, a quick fix is often installing dependencies that have been left out. Run `npm ci` again and try again. If the typecheck still fails after this, investigate and file a [bug report](https://github.com/open-source-fitness/open-fit/issues/new?template=bug_report.md)
+
+`npm test` runs the full Jest test suite. There are currently upwards of 150 automated tests, so running this can take about 30 seconds. When all tests are passing, the output will say so. 
+It is possible that some warnings will be displayed even when all tests are passing.
+
+If any tests fail, investigate and if needed, file a [bug report](https://github.com/open-source-fitness/open-fit/issues/new?template=bug_report.md)
+
+`npx expo-doctor` checks Expo dependencies. If all checks pass, it will give a short output:
+```sh
+20/20 checks passed. No issues detected!
 ```
 
-Select the test device when prompted. The native project is generated locally.
-See [Expo's local build guide](https://docs.expo.dev/guides/local-app-development/).
+If not, it will give a warning like this:
+```sh
+19/20 checks passed. 1 checks failed. Possible issues detected:
+Use the --verbose flag to see more details about passed checks.
 
-1. On first launch, confirm the storage and backup notice,
-   enter a display name, and check the greeting and empty template list.
-2. Search and filter the bundled RepDB catalog. Confirm it credits RepDB, then
-   read the instructions and view a single illustration and both poses of a
-   paired exercise. Add exercises to a template and save a name, description,
-   and fixed weight and rep targets.
-3. Force-close the app through the OS and reopen it while offline. Confirm the
-   display name and template targets survived. Check that Cancel discards an
-   edit, then save different targets and reorder the exercises. Reopen and
-   verify the saved edit. Delete the template, then force-close and reopen to
-   confirm it stays deleted.
-4. Create another template, edit the display name in Settings, and select a
-   different appearance. Install a newer release build over it without
-   uninstalling or clearing storage. Use the same application identifier and
-   signing identity, then verify the name, template, saved exercise details,
-   and appearance offline.
-5. Check keyboard access, increased text size, Light/Dark/System appearance, and
-   the sample labels on workout history and detail.
+✖ Check that packages match versions required by installed Expo SDK
 
-Record the commit(s), device and OS version, install and network conditions,
-and the result of each step. Record the packaged release size and compare it
-with a release build of pre-catalog commit `63065abb17793d2b217d3b5d3161d1ae143da0ce` using the same platform,
-build configuration, and size measurement. The
-[#138 catalog record](../agent-docs/issue-138-offline-catalog.md#bundle-evidence) gives the
-exported bundle comparison. The
-[#141 verification record](../agent-docs/issue-141-local-onboarding.md) gives
-the existing automated SQLite evidence, including save failures and retries.
+...
 
-Unsaved drafts are temporary. Backup and recovery are planned after the MVP.
+5 packages out of date.
+Advice:
+Use 'npx expo install --check' to review and upgrade your dependencies.
+To ignore specific packages, add them to "expo.install.exclude" in package.json. Learn more.
+```
+
+Like it suggests, run `npx expo install --check` to check installed package versions against the
+project's Expo SDK. That command should give something like this:
+
+```
+The following packages should be updated for best compatibility with the installed expo version:
+  ...
+Your project may not work correctly until you install the expected versions of the packages.
+? Fix dependencies? › (Y/n)
+```
 
 ## Frontend structure
 
