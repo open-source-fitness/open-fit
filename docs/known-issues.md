@@ -18,7 +18,7 @@ We know more bugs are out there, so please [report them](https://github.com/open
 - Distribution
   - Developer Licenses have been acquired, but deployment to test build platforms like Firebase or Testflight have not begun yet.
 - UI
-  - Currently the UI is completely AI generated. The [`hallmark` agent skill](https://github.com/Nutlope/hallmark) was used to generate a better UI that standard agentic output, but it still need more personal touch and crafting for a polished UX.
+  - Currently the UI is completely AI generated. The [`hallmark` agent skill](https://github.com/Nutlope/hallmark) was used to generate a better UI than standard agentic output, but it still needs more personal touch and crafting for a polished UX.
 - Workout and exercise catalog data storage
   - The physical storage methods for workout data and exercise catalog have not been thoroughly investigated for efficiency yet. The current implementation is the MVP version, so it is not necessarily the best solution to keep app size small and performance fast. It is unknown exactly how large the app will be as workout data and saved templates accumulate.
   - These elements need to be audited and compared with alternative options soon after the MVP is finalized.
