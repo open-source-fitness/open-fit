@@ -6,7 +6,7 @@
 - Expo Go supporting SDK 58 on an iPhone or Android device.
 - A computer and phone on the same Wi-Fi network when using Expo Go over LAN.
 
-> [!important] Running development builds on Expo Go requires a reliable WiFi connection for both the computer and phone. If a reliable connection cannot be found, consider using [simulator/physical device testing](./device-review.md)
+> **Important:** Running development builds on Expo Go requires a reliable WiFi connection for both the computer and phone. If a reliable connection cannot be found, consider using [simulator/physical device testing](./device-review.md)
 
 
 ## Install and launch
@@ -32,8 +32,6 @@ npm ci
    > openfit@0.1.0 start
    > expo start --go
 
-   env: load .env
-   env: export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_SUPABASE_URL
    Starting project at ~/../cs301r-os/open-fit
    Starting Metro Bundler
 
@@ -97,26 +95,22 @@ The following packages should be updated for best compatibility with the install
 Your project may not work correctly until you install the expected versions of the packages.
 ? Fix dependencies? › (Y/n)
 ```
+Enter `Y` and wait for the dependencies to install. Then run `npx expo-doctor` again. This should give a passing output now. If it doesn't, investigate and file an [issue](https://github.com/open-source-fitness/open-fit/issues/new?template=bug_report.md). 
 
 ## Frontend structure
 
-- `app/`: Expo Router onboarding, Settings, and guarded training tabs.
-- `src/views/`: Native screens rendering ViewModel state.
-- `src/viewmodels/`: Display name, theme, loading/retry, catalog, and template drafts.
-- `src/models/`: Templates, sessions, exercises, snapshots, and validation.
-- `src/services/`: Async service contracts, SQLite, sample workout history,
-  bundled catalog mapping, and appearance storage.
-- `src/theme/`: Shared light/dark colors.
+This is a brief overview of the frontend architecture:
 
-The root layout supplies the display-name store, workout service, bundled catalog,
-and appearance store. The name store and workout service share a lazy SQLite
-connection. Catalog details share the open visit's selected record. Adding an
-exercise copies a snapshot into the draft. See the
-[offline catalog verification](../agent-docs/issue-138-offline-catalog.md).
+- `app/`: Defines app screens, tabs, and the React views used
+- `src/views/`: React UI code used in the `app/` directory
+- `src/viewmodels/`: Business logic for dynamic data like display name, theme, loading/retry, catalog, and template drafts. This is what calls services when persisted data needs to be retrieved.
+- `src/models/`:  Defines Typescript types and shared methods for templates, sessions, exercises, snapshots, and validation.
+- `src/services/`: Makes DB calls for templates and sessions. Stores sample workout history, bundled RepDB exercise info, and appearance settings.
+- `src/theme/`: Shared light/dark colors for different appearance modes.
 
 ## Historical backend
 
-See the [historical backend notes](maintainers.md) for links to the former
+Originally this project was using Supabase for cloud hosting, before transitioning to a local-online architecture. See the [historical backend notes](maintainers.md) for information about the former
 Supabase workflow and its verification records in Git history.
 
 ## Development with real App Builds
