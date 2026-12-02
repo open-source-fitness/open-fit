@@ -5,14 +5,9 @@
 - Node.js 24 (`.nvmrc`) and npm. With nvm, run `nvm install` and `nvm use`.
 - Expo Go supporting SDK 58 on an iPhone or Android device.
 - A computer and phone on the same Wi-Fi network when using Expo Go over LAN.
-- (Optional) ...
 
-For SDK upgrades, follow [Expo's guide](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/),
-then run `npx expo install --fix` and `npx expo-doctor`.
+> [!important] Running development builds on Expo Go requires a reliable WiFi connection for both the computer and phone. If a reliable connection cannot be found, consider using [simulator/physical device testing](./device-review.md)
 
-The app uses on-device SQLite and a bundled RepDB exercise catalog. First launch
-will ask for a display name. App development requires no backend credentials or
-environment file.
 
 ## Install and launch
 
@@ -123,3 +118,7 @@ exercise copies a snapshot into the draft. See the
 
 See the [historical backend notes](maintainers.md) for links to the former
 Supabase workflow and its verification records in Git history.
+
+## Development with real App Builds
+
+To test real app builds rather than development build on Expo Go, follow the steps in the [device review](./design.md) documentation
