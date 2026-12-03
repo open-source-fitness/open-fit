@@ -27,6 +27,16 @@ image/instruction presentation; it does not add template exercise selection.
 - Fullscreen viewing, pinch-to-zoom, individual muscle display, localization UI,
   standalone detail loading, and deep-link support remain deferred.
 
+## Access from templates (#198)
+
+Saved template exercise detail and the draft exercise editor open catalog detail
+from the selected placement. Catalog detail looks up the placement’s catalog
+exercise ID and uses the placement’s saved details if the catalog record is
+unavailable. Both paths use that ID for personal exercise maximums. Saving a
+maximum from the draft exercise editor commits it separately and returns to the
+same editor with its unsaved changes. Route tests cover opening from a saved
+template, retired placements sharing a maximum, and draft preservation.
+
 ## Implementation boundary
 
 The original HTTP implementation is described below. See [#138 offline catalog

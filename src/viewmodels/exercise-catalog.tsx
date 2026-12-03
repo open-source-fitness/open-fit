@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 import type { CatalogExercise } from '../models/exercise';
 import type { CatalogLoadResult, ExerciseCatalogService } from '../services/exercise-catalog-service';
 import { groupMuscles } from './catalog-muscle-groups';
+import { useResource } from './workouts';
 
 interface CatalogContextValue {
   readonly service: ExerciseCatalogService;
@@ -31,11 +32,28 @@ export function useCatalogExerciseDetailViewModel(catalogId: string | undefined)
   return selectedExercise?.exercise.catalogId === catalogId ? selectedExercise : null;
 }
 
+export function useTemplateCatalogExerciseViewModel(catalogId: string) {
+  const { service } = useCatalogContext();
+  return useResource(useCallback(async () => {
+    const result = await service.loadCatalog();
+    return result.status === 'failure' ? null : result.exercises.find(exercise => exercise.catalogId === catalogId) ?? null;
+  }, [service, catalogId]));
+}
+
 export interface CatalogExerciseSummary {
   readonly exercise: CatalogExercise;
   readonly primaryGroups: readonly string[];
   readonly secondaryGroups: readonly string[];
   readonly equipment: string;
+}
+
+export function summarizeCatalogExercise(exercise: CatalogExercise): CatalogExerciseSummary {
+  return {
+    exercise,
+    primaryGroups: groupMuscles(exercise.primaryMuscles, 'primary'),
+    secondaryGroups: groupMuscles(exercise.secondaryMuscles, 'secondary'),
+    equipment: exercise.equipment.kind === 'none' ? 'No equipment' : equipmentLabel(exercise.equipment.name),
+  };
 }
 
 type CatalogState =
@@ -61,12 +79,7 @@ export function useExerciseCatalogViewModel() {
       const { compare } = new Intl.Collator('en');
       const exercises = [...result.exercises]
         .sort((a, b) => compare(a.name, b.name))
-        .map((exercise) => ({
-          exercise,
-          primaryGroups: groupMuscles(exercise.primaryMuscles, 'primary'),
-          secondaryGroups: groupMuscles(exercise.secondaryMuscles, 'secondary'),
-          equipment: exercise.equipment.kind === 'none' ? 'No equipment' : equipmentLabel(exercise.equipment.name),
-        }));
+        .map(summarizeCatalogExercise);
       setState({ status: 'ready', exercises, rejectedRecords: result.rejectedRecords });
     });
     return () => {

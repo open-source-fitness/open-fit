@@ -5,7 +5,7 @@ import { useExerciseMaximumViewModel } from '../viewmodels/exercise-maximum';
 import { useTheme } from '../viewmodels/theme';
 import { Button, Card, Copy, FormError, Resource } from './ui';
 
-export function ExerciseMaximum({ catalogId }: { catalogId: CatalogExerciseId }) {
+export function ExerciseMaximum({ catalogId, onSaved }: { catalogId: CatalogExerciseId; onSaved?: () => void }) {
   const model = useExerciseMaximumViewModel(catalogId);
   const { colors } = useTheme();
   const weightLabel = 'Maximum weight (lb)';
@@ -45,7 +45,9 @@ export function ExerciseMaximum({ catalogId }: { catalogId: CatalogExerciseId })
         />
         <FormError message={model.error} />
         <Button label={saveLabel} variant="primary"
-          disabled={model.saving} onPress={() => void model.save()} />
+          disabled={model.saving} onPress={async () => {
+            if (await model.save()) onSaved?.();
+          }} />
         <Button label="Cancel" disabled={model.saving} onPress={model.cancel} />
       </>}
     </Card>}</Resource>

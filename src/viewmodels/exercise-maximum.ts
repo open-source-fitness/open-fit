@@ -100,6 +100,7 @@ export function useExerciseMaximumViewModel(catalogId: CatalogExerciseId) {
       // The receipt may describe an earlier save, so read the current value.
       maximum.retry();
       refreshTemplates();
+      return true;
     } catch {
       setError('saveFailed');
     } finally {

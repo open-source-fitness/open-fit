@@ -16,6 +16,7 @@ export function TemplateExerciseEditorScreen() {
     <Copy>This exercise draft is no longer available.</Copy>
     <Button label="Open templates" onPress={() => router.replace('/templates')} />
   </Screen>;
+  const { catalogId } = model.exercise;
   return <>
     <Stack.Screen options={{ title: model.exercise.name, gestureEnabled: !model.saving, headerBackVisible: !model.saving }} />
     <Screen>
@@ -28,6 +29,9 @@ export function TemplateExerciseEditorScreen() {
       }} />
       {!model.exercise.sets.length ? <Card><Copy>Add a set before saving the template.</Copy></Card> : null}
       <Button label="Add set" disabled={model.saving} onPress={model.addSet} />
+      <Button label="Manage exercise maximum" disabled={model.saving} onPress={() => router.push({
+        pathname: '/templates/catalog-exercise', params: { catalogId, draftId, exerciseId },
+      })} />
       <Button label="Done" variant="primary" disabled={model.saving} onPress={backToTemplate} />
     </Screen>
   </>;

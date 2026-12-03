@@ -21,6 +21,9 @@ export function TemplateExerciseDetailScreen() {
       <Copy kind="heading">{exercise.sets.length} {exercise.sets.length === 1 ? 'set' : 'sets'}</Copy>
       <PlannedSetRows sets={exercise.sets} />
       <Copy kind="muted">{exerciseEquipmentText(exercise)}</Copy>
+      <Button label="View catalog exercise" onPress={() => router.push({
+        pathname: '/templates/catalog-exercise', params: { catalogId: exercise.catalogId, templateId, exerciseId },
+      })} />
     </> : <Card>
       <Copy>This template exercise couldn’t be found.</Copy>
       <Button label="Open templates" onPress={() => router.replace('/templates')} />
