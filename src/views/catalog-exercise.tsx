@@ -3,6 +3,7 @@ import { useCatalogExerciseDetailViewModel } from '../viewmodels/exercise-catalo
 import { useTemplateCatalogSelection } from '../viewmodels/template-editor';
 import { CatalogExerciseImages } from './catalog-exercise-images';
 import { CatalogExerciseFacts } from './catalog-exercise-facts';
+import { ExerciseMaximum } from './exercise-maximum';
 import { Button, Copy, Screen } from './ui';
 
 export function CatalogExerciseDetailScreen() {
@@ -26,6 +27,7 @@ export function CatalogExerciseDetailScreen() {
       }} /> : null}
       <CatalogExerciseImages key={exercise.catalogId} images={images} name={exercise.name} />
       <CatalogExerciseFacts item={item} />
+      <ExerciseMaximum key={`maximum:${exercise.catalogId}`} catalogId={exercise.catalogId} />
       {exercise.instructions?.length ? <>
         <Copy kind="heading">Instructions</Copy>
         {exercise.instructions.map((step, index) => <Copy key={index}>{index + 1}. {step}</Copy>)}
