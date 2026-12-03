@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import type { CatalogExercise } from '../models/exercise';
 import {
-  summarizeCatalogExercise, useCatalogExerciseDetailViewModel, useTemplateCatalogExerciseViewModel,
+  useCatalogExerciseDetailViewModel, useTemplateCatalogExerciseViewModel,
   type CatalogExerciseSummary,
 } from '../viewmodels/exercise-catalog';
 import { useTemplateCatalogSelection, useTemplateExerciseEditorViewModel } from '../viewmodels/template-editor';
@@ -62,10 +62,8 @@ function DraftCatalogExercise({ draftId, exerciseId }: { draftId: string; exerci
 }
 
 function TemplateCatalogExercise({ snapshot, onMaximumSaved }: { snapshot: CatalogExercise; onMaximumSaved?: () => void }) {
-  const lookup = useTemplateCatalogExerciseViewModel(snapshot.catalogId);
-  if (lookup.state.status === 'loading') return <Resource {...lookup}>{() => null}</Resource>;
-  const exercise = lookup.state.status === 'ready' ? lookup.state.data ?? snapshot : snapshot;
-  return <CatalogExerciseContent item={summarizeCatalogExercise(exercise)} onMaximumSaved={onMaximumSaved} />;
+  const lookup = useTemplateCatalogExerciseViewModel(snapshot);
+  return <Resource {...lookup}>{item => <CatalogExerciseContent item={item} onMaximumSaved={onMaximumSaved} />}</Resource>;
 }
 
 function CatalogExerciseContent({ item, onAdd, onMaximumSaved }: {

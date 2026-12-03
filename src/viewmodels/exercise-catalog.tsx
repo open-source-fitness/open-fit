@@ -32,12 +32,15 @@ export function useCatalogExerciseDetailViewModel(catalogId: string | undefined)
   return selectedExercise?.exercise.catalogId === catalogId ? selectedExercise : null;
 }
 
-export function useTemplateCatalogExerciseViewModel(catalogId: string) {
+export function useTemplateCatalogExerciseViewModel(snapshot: CatalogExercise) {
   const { service } = useCatalogContext();
   return useResource(useCallback(async () => {
-    const result = await service.loadCatalog();
-    return result.status === 'failure' ? null : result.exercises.find(exercise => exercise.catalogId === catalogId) ?? null;
-  }, [service, catalogId]));
+    const result = await service.loadCatalog().catch(() => null);
+    const exercise = result && result.status !== 'failure'
+      ? result.exercises.find(item => item.catalogId === snapshot.catalogId)
+      : undefined;
+    return summarizeCatalogExercise(exercise ?? snapshot);
+  }, [service, snapshot]));
 }
 
 export interface CatalogExerciseSummary {
@@ -47,7 +50,7 @@ export interface CatalogExerciseSummary {
   readonly equipment: string;
 }
 
-export function summarizeCatalogExercise(exercise: CatalogExercise): CatalogExerciseSummary {
+function summarizeCatalogExercise(exercise: CatalogExercise): CatalogExerciseSummary {
   return {
     exercise,
     primaryGroups: groupMuscles(exercise.primaryMuscles, 'primary'),

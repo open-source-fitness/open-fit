@@ -7,7 +7,8 @@ import {
 import type { CatalogExerciseId } from '../models/exercise';
 import type { createLocalDatabase, LocalSqliteConnection } from './local-database';
 import {
-  requireSavedTemplate, SessionHistoryStorageError, type RemoveExerciseMaximumResult, type SessionSetInput, type SessionSetMutationResult,
+  requireSavedTemplate, SessionHistoryStorageError, type RemoveExerciseMaximumInput, type RemoveExerciseMaximumResult,
+  type SessionSetInput, type SessionSetMutationResult,
   type TemplateSaveContext, type TemplateSaveInput, type TemplateSaveResult, type WorkoutService,
 } from './workout-service';
 
@@ -340,7 +341,9 @@ export function createSqliteWorkoutService(
   }
 
   // A null receipt records a removal and shares the operation ID space with saves.
-  function writeExerciseMaximum(catalogId: CatalogExerciseId, pounds: number | null, operationId: string, confirmed = false) {
+  function writeExerciseMaximum({ catalogId, pounds, operationId, confirmed }: RemoveExerciseMaximumInput & {
+    pounds: number | null;
+  }) {
     return database.write<RemoveExerciseMaximumResult>(async db => {
       const receipt = await db.getFirstAsync<{ catalog_id: string; pounds: number | null }>(
         'SELECT catalog_id, pounds FROM exercise_maximum_write_receipts WHERE operation_id = ?', operationId);
@@ -419,12 +422,12 @@ export function createSqliteWorkoutService(
       }
       if (!operationId.trim()) throw new Error('An exercise maximum save requires an operation ID.');
 
-      await writeExerciseMaximum(catalogId, pounds, operationId);
+      await writeExerciseMaximum({ catalogId, pounds, operationId });
       return pounds;
     },
     async removeExerciseMaximum({ catalogId, operationId, confirmed }) {
       if (!operationId.trim()) throw new Error('An exercise maximum removal requires an operation ID.');
-      return writeExerciseMaximum(catalogId, null, operationId, confirmed);
+      return writeExerciseMaximum({ catalogId, pounds: null, operationId, confirmed });
     },
     deleteTemplate(id) {
       return database.write(async db => {
