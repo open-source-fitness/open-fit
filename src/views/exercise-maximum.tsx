@@ -1,4 +1,4 @@
-import { StyleSheet, TextInput } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import type { CatalogExerciseId } from '../models/exercise';
 import { controlRadius } from '../theme/palette';
 import { useExerciseMaximumViewModel } from '../viewmodels/exercise-maximum';
@@ -10,14 +10,29 @@ export function ExerciseMaximum({ catalogId }: { catalogId: CatalogExerciseId })
   const { colors } = useTheme();
   const weightLabel = 'Maximum weight (lb)';
   const saveLabel = model.saving ? 'Saving maximum…' : model.canRetrySave ? 'Retry save' : 'Save maximum';
+  const removal = model.removalStatus;
 
   return <>
     <Copy kind="heading">Personal exercise maximum</Copy>
     <Resource {...model.maximum}>{pounds => <Card>
       <Copy kind="value">{pounds === null ? 'No maximum recorded.' : `${pounds} lb`}</Copy>
-      {model.draft === null ? (
+      {removal !== null ? <>
+        {removal === 'confirm' && <>
+          <View accessibilityLiveRegion="polite">
+            <Copy>Percentage-based targets in saved templates will become fixed-weight targets at their last calculated pounds.</Copy>
+          </View>
+          <Button label="Confirm removal" variant="danger" onPress={() => void model.remove(true)} />
+        </>}
+        {removal === 'failed' && <>
+          <FormError message="Couldn’t remove the maximum. Please try again." />
+          <Button label="Retry removal" variant="danger" onPress={() => void model.remove()} />
+        </>}
+        {removal === 'removing' && <Copy kind="muted">Removing maximum…</Copy>}
+        <Button label="Cancel" disabled={removal === 'removing'} onPress={model.cancelRemoval} />
+      </> : model.draft === null ? <>
         <Button label={pounds === null ? 'Record maximum' : 'Edit maximum'} onPress={model.edit} />
-      ) : <>
+        {pounds !== null && <Button label="Remove maximum" variant="danger" onPress={() => void model.remove()} />}
+      </> : <>
         <Copy kind="label">{weightLabel}</Copy>
         <TextInput
           accessibilityLabel={weightLabel}

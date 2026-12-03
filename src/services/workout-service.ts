@@ -37,9 +37,13 @@ export interface SaveExerciseMaximumInput {
 
 export interface RemoveExerciseMaximumInput {
   readonly catalogId: CatalogExerciseId;
-  // Generate once per intended removal and reuse on retry.
+  // Reuse the ID after confirmation and on retry.
   readonly operationId: string;
+  // Set after the user agrees to convert dependent percentage-based targets.
+  readonly confirmed?: boolean;
 }
+
+export type RemoveExerciseMaximumResult = { ok: true } | { ok: false; code: 'confirmation-required' };
 
 export interface StartSessionInput {
   readonly templateId: string;
@@ -115,7 +119,7 @@ export interface WorkoutService {
   saveTemplate(input: TemplateSaveInput, context?: TemplateSaveContext): Promise<TemplateSaveResult>;
   getExerciseMaximum(catalogId: CatalogExerciseId): Promise<number | null>;
   saveExerciseMaximum(input: SaveExerciseMaximumInput): Promise<number>;
-  removeExerciseMaximum(input: RemoveExerciseMaximumInput): Promise<void>;
+  removeExerciseMaximum(input: RemoveExerciseMaximumInput): Promise<RemoveExerciseMaximumResult>;
   startSession(input: StartSessionInput): Promise<StartSessionResult>;
   getActiveSession(): Promise<GetActiveSessionResult>;
   discardSession(sessionId: string): Promise<DiscardSessionResult>;

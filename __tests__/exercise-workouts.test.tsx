@@ -54,7 +54,7 @@ test.each(['/templates/plan', '/workouts/log'])('saved exercises remain readable
     async saveTemplate() { throw new Error('Unexpected template save'); },
     async getExerciseMaximum() { return null; },
     async saveExerciseMaximum({ pounds }) { return pounds; },
-    async removeExerciseMaximum() {},
+    async removeExerciseMaximum() { return { ok: true }; },
     async startSession() { return { ok: false, code: 'storage-failure' }; },
     async getActiveSession() { return { ok: true, session: null }; },
     async discardSession() { return { ok: false, code: 'session-not-found' }; },

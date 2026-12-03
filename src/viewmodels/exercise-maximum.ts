@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useRef, useState } from 'react';
 import type { CatalogExerciseId } from '../models/exercise';
-import type { SaveExerciseMaximumInput } from '../services/workout-service';
+import type { RemoveExerciseMaximumInput, SaveExerciseMaximumInput } from '../services/workout-service';
 import { useWorkouts } from './workout-provider';
 import { useResource } from './workouts';
 
@@ -16,12 +16,48 @@ export function useExerciseMaximumViewModel(catalogId: CatalogExerciseId) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<keyof typeof errors | null>(null);
   const [saving, setSaving] = useState(false);
+  const [removalStatus, setRemovalStatus] = useState<'removing' | 'confirm' | 'failed' | null>(null);
   const pending = useRef(false);
   const operation = useRef<SaveExerciseMaximumInput | null>(null);
+  const removal = useRef<RemoveExerciseMaximumInput | null>(null);
 
   function edit() {
-    if (maximum.state.status !== 'ready') return;
+    if (pending.current || maximum.state.status !== 'ready') return;
     setDraft(maximum.state.data === null ? '' : String(maximum.state.data));
+  }
+
+  async function remove(confirmed = false) {
+    if (pending.current || draft !== null) return;
+    pending.current = true;
+    setRemovalStatus('removing');
+    try {
+      removal.current ??= { catalogId, operationId: randomUUID() };
+      if (confirmed) removal.current = { ...removal.current, confirmed: true };
+      const result = await service.removeExerciseMaximum(removal.current);
+      if (!result.ok) {
+        setRemovalStatus('confirm');
+        return;
+      }
+      removal.current = null;
+      setRemovalStatus(null);
+      // A retry can replay a receipt after a newer maximum has been saved.
+      maximum.retry();
+      refreshTemplates();
+    } catch {
+      setRemovalStatus('failed');
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  function cancelRemoval() {
+    if (pending.current) return;
+    removal.current = null;
+    setRemovalStatus(null);
+    if (removalStatus === 'failed') {
+      maximum.retry();
+      refreshTemplates();
+    }
   }
 
   function change(value: string) {
@@ -74,6 +110,6 @@ export function useExerciseMaximumViewModel(catalogId: CatalogExerciseId) {
 
   return {
     maximum, draft, error: error ? errors[error] : '', canRetrySave: error === 'saveFailed',
-    saving, edit, change, cancel, save,
+    saving, edit, change, cancel, save, removalStatus, remove, cancelRemoval,
   };
 }

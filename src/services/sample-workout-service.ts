@@ -165,7 +165,7 @@ export function createSampleWorkoutService(): WorkoutService {
     async saveExerciseMaximum() {
       throw new Error('Exercise maximums require local storage.');
     },
-    async removeExerciseMaximum() {},
+    async removeExerciseMaximum() { return { ok: true }; },
     async startSession() {
       return { ok: false, code: 'storage-failure' };
     },
