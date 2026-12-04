@@ -9,4 +9,7 @@
 | 11/28/26 | Continued working on logging and tracking maximums | 1.5         |
 | 11/29/26 | Implement logging and tracking maximums            | 2.0         |
 | 11/30/26 | Continue implementing logging and maximum tracking | 2.5         |
+| 12/1/26  | Work on documentation for launch package           | 1.5         |
+| 12/2/26  | Work on launch package docs                        | 1           |
+| 12/3/26  | Finalize launch package                            | 1.5         |
 |          |                                                    |             |
