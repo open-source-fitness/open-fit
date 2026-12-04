@@ -19,11 +19,17 @@ export class TemplateTargetConflictError extends Error {
   }
 }
 
+export class MissingExerciseMaximumError extends Error {
+  constructor(readonly catalogId: CatalogExerciseId) {
+    super(`Save an exercise maximum for ${catalogId} first.`);
+  }
+}
+
 export async function requireSavedTemplate(save: Promise<TemplateSaveResult>): Promise<WorkoutTemplate> {
   const result = await save;
   if (!result.ok) {
     if (result.code === 'target-conflict') throw new TemplateTargetConflictError();
-    throw new Error(`Save an exercise maximum for ${result.catalogId} first.`);
+    throw new MissingExerciseMaximumError(result.catalogId);
   }
   return result.template;
 }
@@ -113,8 +119,8 @@ export interface WorkoutService {
   listTemplates(): Promise<readonly WorkoutTemplate[]>;
   getTemplate(id: string): Promise<WorkoutTemplate | null>;
   deleteTemplate(id: string): Promise<void>;
-  createTemplate(content: TemplateContent, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
-  updateTemplate(id: string, content: TemplateContent, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
+  createTemplate(content: TemplateContent<TemplateSetInput>, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
+  updateTemplate(id: string, content: TemplateContent<TemplateSetInput>, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
   updateTemplateDetails(id: string, details: TemplateDetails, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
   saveTemplate(input: TemplateSaveInput, context?: TemplateSaveContext): Promise<TemplateSaveResult>;
   getExerciseMaximum(catalogId: CatalogExerciseId): Promise<number | null>;

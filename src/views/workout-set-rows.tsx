@@ -4,6 +4,7 @@ import type { SessionExercise, SessionSet } from '../models/workout';
 import { controlRadius } from '../theme/palette';
 import { useTheme } from '../viewmodels/theme';
 import { useWorkouts } from '../viewmodels/workout-provider';
+import { workoutTargetLabel } from './target-percentage';
 import { Button, Copy, FormError, RuledList } from './ui';
 
 const actualFields = [
@@ -61,7 +62,7 @@ function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exer
     <View style={styles.values}>
       <View style={styles.target}>
         <Copy kind="label">Target</Copy>
-        <Copy kind="value">{`${set.targetReps} reps × ${set.targetWeight} lb`}</Copy>
+        <Copy kind="value">{workoutTargetLabel(set)}</Copy>
       </View>
       <View style={styles.fields}>
         {actualFields.map(({ name, label, keyboard }) => (

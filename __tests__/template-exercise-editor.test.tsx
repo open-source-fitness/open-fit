@@ -26,7 +26,13 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Unsaved title');
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');
-  await fireEvent.press(screen.getByRole('button', { name: 'Manage exercise maximum' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Exercise 1 set 1 % of maximum' }));
+  await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 percentage'), '80');
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Record a maximum for Bench press in its set editor before saving.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Record maximum' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Record maximum' }));
   expect(screen.queryByRole('button', { name: 'Add to template' })).toBeNull();
   await fireEvent.changeText(screen.getByLabelText('Maximum weight (lb)'), '0');
@@ -37,13 +43,32 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   await fireEvent.press(screen.getByRole('button', { name: 'Save maximum' }));
 
   expect(await screen.findByLabelText('Exercise 1 set 1 reps')).toHaveDisplayValue('12');
+  expect(screen.getByLabelText('Exercise 1 set 1 percentage')).toHaveDisplayValue('80');
+  expect(await screen.findByText('114 lb calculated')).toBeVisible();
   expect(app.getPathname()).toBe('/templates/edit-exercise');
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   expect(screen.getByLabelText('Template title')).toHaveDisplayValue('Unsaved title');
-  await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
   expect((await service.getTemplate(saved.id))?.title).toBe('Upper body');
   expect((await service.getTemplate(saved.id))?.exercises[0].sets[0].targetReps).toBe(8);
   expect(await sqlite.service().getExerciseMaximum('repdb:bench-press')).toBe(142.5);
+  await fireEvent.press(screen.getByRole('button', { name: 'Retry save' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Bench press' }));
+  expect(await screen.findByLabelText('Set 1: 12 reps × 114 lb · 80% target')).toBeVisible();
+  expect(screen.getByLabelText(/Set 2:.*% of max/)).toBeVisible();
+  expect(await sqlite.service().getTemplate(saved.id)).toMatchObject({
+    title: 'Unsaved title',
+    exercises: [{ sets: expect.arrayContaining([{ setNumber: 1, targetMode: 'percentage', targetReps: 12, targetWeight: 114, targetPercentage: 80 }]) }, expect.anything()],
+  });
+  await testRouter.back();
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
+  expect(await screen.findByText('114 lb calculated')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Exercise 1 set 1 Pounds' }));
+  expect(screen.getByLabelText('Exercise 1 set 1 weight (lb)')).toHaveDisplayValue('114');
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Bench press' }));
+  expect(await screen.findByLabelText('Set 1: 12 reps × 114 lb · 80% of max')).toBeVisible();
 });
 
 test('template overview opens a separate set editor and keeps edits in the shared draft until Save', async () => {
@@ -58,7 +83,7 @@ test('template overview opens a separate set editor and keeps edits in the share
   expect(app.getPathname()).toBe('/templates/edit-exercise');
   expect(screen.queryByLabelText('Template title')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Reorder exercise 1' })).toBeNull();
-  expect(screen.getByText('Weight (lb)')).toBeVisible();
+  expect(screen.getByText('Target weight')).toBeVisible();
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '0.5');
   await fireEvent.press(screen.getByRole('button', { name: 'Add set' }));

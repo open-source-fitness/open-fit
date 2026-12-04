@@ -134,7 +134,7 @@ export function createSampleWorkoutService(): WorkoutService {
     return { ok: true, template: snapshotTemplate(template) };
   }
 
-  function updateTemplate(id: string, content: TemplateContent) {
+  function updateTemplate(id: string, content: Parameters<WorkoutService['updateTemplate']>[1]) {
     return requireSavedTemplate(saveTemplate({ mode: 'update', id, content }));
   }
   return {

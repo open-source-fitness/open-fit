@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useRef, useState, type SetStateAction, type PropsWithChildren } from 'react';
-import type { TemplateContent, WorkoutTemplate } from '../models/workout';
+import type { TemplateContent, TemplateSetInput, WorkoutTemplate } from '../models/workout';
 import type { TemplateDraft } from './template-editor';
 import { useWorkoutLogging } from './workout-logging';
 import type { TemplateSaveContext, WorkoutService } from '../services/workout-service';
@@ -14,7 +14,7 @@ interface WorkoutContextValue {
   refreshTemplates(): void;
   savingTemplate: boolean;
   deleteTemplate(id: string): Promise<void>;
-  saveTemplate(id: string | null, details: TemplateContent): Promise<WorkoutTemplate>;
+  saveTemplate(id: string | null, content: TemplateContent<TemplateSetInput>): Promise<WorkoutTemplate>;
 }
 
 const WorkoutContext = createContext<WorkoutContextValue | null>(null);
@@ -51,7 +51,7 @@ export function WorkoutProvider({ service, children }: PropsWithChildren<{ servi
       setSavingTemplate(false);
     }
   }, [refreshTemplates]);
-  const saveTemplate = useCallback((id: string | null, content: TemplateContent) =>
+  const saveTemplate = useCallback((id: string | null, content: TemplateContent<TemplateSetInput>) =>
     mutate(() => id === null ? service.createTemplate(content, draftRecords.new?.context)
       : service.updateTemplate(id, content, draftRecords[id]?.context)), [mutate, service, draftRecords]);
   const deleteTemplate = useCallback((id: string) => mutate(() => service.deleteTemplate(id)), [mutate, service]);

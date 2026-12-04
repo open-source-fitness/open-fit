@@ -4,7 +4,7 @@ import {
   useCatalogExerciseDetailViewModel, useTemplateCatalogExerciseViewModel,
   type CatalogExerciseSummary,
 } from '../viewmodels/exercise-catalog';
-import { useTemplateCatalogSelection, useTemplateExerciseEditorViewModel } from '../viewmodels/template-editor';
+import { useTemplateCatalogSelection, useTemplateDraftViewModel } from '../viewmodels/template-editor';
 import { useTemplateExerciseViewModel } from '../viewmodels/workouts';
 import { CatalogExerciseImages } from './catalog-exercise-images';
 import { CatalogExerciseFacts } from './catalog-exercise-facts';
@@ -50,7 +50,8 @@ function SavedTemplateCatalogExercise({ templateId, exerciseId }: { templateId: 
 }
 
 function DraftCatalogExercise({ draftId, exerciseId }: { draftId: string; exerciseId: string }) {
-  const { exercise } = useTemplateExerciseEditorViewModel(draftId, exerciseId);
+  const { draft } = useTemplateDraftViewModel(draftId);
+  const exercise = draft?.exercises.find(item => item.id === exerciseId);
   const navigation = useNavigation();
   const router = useRouter();
   return <Screen>{exercise ? <TemplateCatalogExercise snapshot={exercise} onMaximumSaved={() => {

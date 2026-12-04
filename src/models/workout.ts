@@ -79,7 +79,15 @@ export type SessionSetPerformance =
   | { readonly actualWeight: number; readonly actualReps: number }
   | { readonly actualWeight: null; readonly actualReps: null };
 
-export type SessionSet = PlannedSet & { readonly version: number } & SessionSetPerformance;
+export type SessionSet = PlannedSet & {
+  readonly version: number;
+  readonly targetPercentage?: number;
+  readonly targetMode?: 'fixed' | 'percentage';
+} & SessionSetPerformance;
+
+export function isTargetPercentage(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= 100;
+}
 
 export interface TemplateExercise<Set = TemplateSet> extends CatalogExercise {
   readonly id: string;
@@ -187,7 +195,7 @@ export function validateTemplate(content: TemplateContent<TemplateSetInput>): Te
     if (!exercise.sets.length) throw new Error(`Add at least one set to exercise ${index + 1}.`);
     const sets = exercise.sets.map((set, setIndex) => {
       if (set.targetMode === 'percentage') {
-        if (!Number.isInteger(set.targetPercentage) || set.targetPercentage < 1 || set.targetPercentage > 100)
+        if (!isTargetPercentage(set.targetPercentage))
           throw new Error(`Exercise ${index + 1}, set ${setIndex + 1}: enter a whole percentage from 1 to 100.`);
       } else if (!Number.isFinite(set.targetWeight) || set.targetWeight < 0) {
         throw new Error(`Exercise ${index + 1}, set ${setIndex + 1}: enter a weight of zero or more.`);

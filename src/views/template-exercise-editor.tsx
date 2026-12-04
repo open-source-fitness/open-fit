@@ -23,13 +23,16 @@ export function TemplateExerciseEditorScreen() {
       <Copy kind="title">{model.exercise.name}</Copy>
       <ExerciseSummary exercise={model.exercise} />
       <Copy kind="heading">{model.exercise.sets.length} {model.exercise.sets.length === 1 ? 'set' : 'sets'}</Copy>
-      <TemplateSetRows sets={model.exercise.sets} editor={{
+      <TemplateSetRows sets={model.sets} editor={{
         exerciseNumber: model.exerciseNumber, disabled: model.saving,
-        changeSet: model.changeSet, removeSet: model.removeSet,
+        changeSet: model.changeSet, changeMode: model.changeMode, removeSet: model.removeSet,
       }} />
       {!model.exercise.sets.length ? <Card><Copy>Add a set before saving the template.</Copy></Card> : null}
       <Button label="Add set" disabled={model.saving} onPress={model.addSet} />
-      <Button label="Manage exercise maximum" disabled={model.saving} onPress={() => router.push({
+      {model.needsMaximum && <Copy>Record a maximum to calculate percentage-based targets.</Copy>}
+      {model.maximum.state.status === 'error' &&
+        <Button label="Retry maximum lookup" onPress={model.maximum.retry} />}
+      <Button label={model.needsMaximum ? 'Record maximum' : 'Manage exercise maximum'} disabled={model.saving} onPress={() => router.push({
         pathname: '/templates/catalog-exercise', params: { catalogId, draftId, exerciseId },
       })} />
       <Button label="Done" variant="primary" disabled={model.saving} onPress={backToTemplate} />

@@ -48,8 +48,8 @@ test.each(['/templates/plan', '/workouts/log'])('saved exercises remain readable
   const service: WorkoutService = {
     async listTemplates() { return [template]; }, async getTemplate() { return template; },
     async deleteTemplate() {},
-    async createTemplate(content) { return { id: 'new', ...content }; },
-    async updateTemplate(_id, content) { return { ...template, ...content }; },
+    async createTemplate() { throw new Error('Unexpected template creation'); },
+    async updateTemplate() { throw new Error('Unexpected template update'); },
     async updateTemplateDetails(_id, details) { return { ...template, ...details }; },
     async saveTemplate() { throw new Error('Unexpected template save'); },
     async getExerciseMaximum() { return null; },

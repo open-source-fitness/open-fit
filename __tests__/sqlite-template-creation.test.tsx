@@ -845,6 +845,7 @@ test('rolls back a failed maximum refresh of multiple templates and retries the 
   if (!started.ok) throw new Error(started.code);
   expect(started.session.exercises[0].sets[1]).toEqual({
     setNumber: 2, targetWeight: 160, targetReps: 6, actualWeight: null, actualReps: null, version: 0,
+    targetMode: 'percentage', targetPercentage: 80,
   });
   const change = { catalogId, pounds: 100.5, operationId: 'change' };
 

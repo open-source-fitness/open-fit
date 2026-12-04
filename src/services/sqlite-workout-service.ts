@@ -19,7 +19,8 @@ interface TemplateRow {
 }
 
 type SessionSnapshot = Pick<ActiveWorkoutSession, 'title' | 'exercises'>;
-type StoredSet = Pick<SessionSet, 'setNumber' | 'targetWeight' | 'targetReps'> & SessionSetPerformance & { version?: number };
+type StoredSet = Pick<SessionSet, 'setNumber' | 'targetWeight' | 'targetReps' | 'targetMode' | 'targetPercentage'>
+  & SessionSetPerformance & { version?: number };
 type StoredSnapshot = Omit<SessionSnapshot, 'exercises'> & {
   exercises: readonly (Omit<SessionSnapshot['exercises'][number], 'sets'> & { sets: readonly StoredSet[] })[];
 };
@@ -465,8 +466,10 @@ export function createSqliteWorkoutService(
           const startedAt = clock().toISOString();
           const exercises = template.exercises.map(({ targetConversionId: _conversion, ...exercise }) => {
             const exerciseId = newId();
-            const sets = exercise.sets.map(({ setNumber, targetWeight, targetReps }) => ({
+            const sets: SessionSet[] = exercise.sets.map(({ setNumber, targetWeight, targetReps, targetPercentage, targetMode }) => ({
               setNumber, targetWeight, targetReps, actualWeight: null, actualReps: null, version: 0,
+              ...(targetPercentage === undefined ? {} : { targetPercentage }),
+              ...(targetMode === 'percentage' ? { targetMode } : {}),
             }));
             return createSessionExercise(exerciseId, exercise, sets);
           });

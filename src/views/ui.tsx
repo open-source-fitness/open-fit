@@ -111,6 +111,7 @@ export function Card({ children }: PropsWithChildren) {
 export function Button({
   label,
   accessibilityLabel,
+  selected,
   onPress,
   disabled = false,
   variant = 'secondary',
@@ -118,6 +119,7 @@ export function Button({
 }: {
   label: string;
   accessibilityLabel?: string;
+  selected?: boolean;
   onPress: () => void;
   disabled?: boolean;
   variant?: 'primary' | 'secondary' | 'danger';
@@ -129,7 +131,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [

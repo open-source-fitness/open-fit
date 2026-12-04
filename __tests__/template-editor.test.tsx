@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
-import type { TemplateContent, WorkoutTemplate } from '../src/models/workout';
+import type { TemplateContent, TemplateSetInput, WorkoutTemplate } from '../src/models/workout';
 import { createSampleWorkoutService } from '../src/services/sample-workout-service';
 import type { WorkoutService } from '../src/services/workout-service';
 import { WorkoutProvider } from '../src/viewmodels/workout-provider';
@@ -61,7 +61,9 @@ test('editing template details preserves the entered percentage of a saved set',
       { setNumber: 1, targetReps: 8, targetMode: 'percentage', targetPercentage: 80, targetWeight: 80 },
     ] }, ...otherExercises],
   };
-  const updateTemplate = jest.fn(async (id: string, content: TemplateContent) => ({ ...content, id }));
+  const updateTemplate = jest.fn(async (id: string, content: TemplateContent<TemplateSetInput>) => ({
+    ...saved, id, title: content.title,
+  }));
   const service: WorkoutService = { ...storage, getTemplate: async () => saved, updateTemplate };
   const wrapper = ({ children }: PropsWithChildren) => (
     <WorkoutProvider service={service}>{children}</WorkoutProvider>
@@ -75,6 +77,6 @@ test('editing template details preserves the entered percentage of a saved set',
   const [, content] = updateTemplate.mock.calls[0];
   expect(content.title).toBe('Updated plan');
   expect(content.exercises[0].sets[0]).toMatchObject({
-    targetMode: 'percentage', targetPercentage: 80, targetWeight: 80,
+    targetMode: 'percentage', targetPercentage: 80,
   });
 });
