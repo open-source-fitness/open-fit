@@ -115,4 +115,4 @@ Supabase workflow and its verification records in Git history.
 
 ## Development with real App Builds
 
-To test real app builds rather than development build on Expo Go, follow the steps in the [device review](./design.md) documentation
+To test real app builds rather than development build on Expo Go, follow the steps in the [device review](./device-review.md) documentation
