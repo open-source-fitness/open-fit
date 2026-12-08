@@ -84,6 +84,8 @@ test('template overview opens a separate set editor and keeps edits in the share
   expect(screen.queryByLabelText('Template title')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Reorder exercise 1' })).toBeNull();
   expect(screen.getByText('Target weight')).toBeVisible();
+  expect(screen.getByLabelText('Exercise 1 set 1 reps')).toHaveProp('returnKeyType', 'done');
+  expect(screen.getByLabelText('Exercise 1 set 1 weight (lb)')).toHaveProp('returnKeyType', 'done');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '0.5');
   await fireEvent.press(screen.getByRole('button', { name: 'Add set' }));

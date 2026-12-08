@@ -8,20 +8,16 @@ import { Button, Card, Copy, FormError, Resource } from './ui';
 export function ExerciseMaximum({ catalogId, onSaved }: { catalogId: CatalogExerciseId; onSaved?: () => void }) {
   const model = useExerciseMaximumViewModel(catalogId);
   const { colors } = useTheme();
-  const weightLabel = 'Maximum weight (lb)';
-  const saveLabel = model.saving ? 'Saving maximum…' : model.canRetrySave ? 'Retry save' : 'Save maximum';
   const removal = model.removalStatus;
 
-  return <>
-    <Copy kind="heading">Personal exercise maximum</Copy>
-    <Resource {...model.maximum}>{pounds => <Card>
-      <Copy kind="value">{pounds === null ? 'No maximum recorded.' : `${pounds} lb`}</Copy>
-      {removal !== null ? <>
+  function renderActions(pounds: number | null) {
+    if (removal !== null) {
+      return <>
         {removal === 'confirm' && <>
           <View accessibilityLiveRegion="polite">
             <Copy>Percentage-based targets in saved templates will become fixed-weight targets at their last calculated pounds.</Copy>
           </View>
-          <Button label="Confirm removal" variant="danger" onPress={() => void model.remove(true)} />
+          <Button label="Confirm removal" variant="danger" onPress={() => void model.remove({ confirmed: true })} />
         </>}
         {removal === 'failed' && <>
           <FormError message="Couldn’t remove the maximum. Please try again." />
@@ -29,27 +25,45 @@ export function ExerciseMaximum({ catalogId, onSaved }: { catalogId: CatalogExer
         </>}
         {removal === 'removing' && <Copy kind="muted">Removing maximum…</Copy>}
         <Button label="Cancel" disabled={removal === 'removing'} onPress={model.cancelRemoval} />
-      </> : model.draft === null ? <>
+      </>;
+    }
+
+    if (model.draft === null) {
+      return <>
         <Button label={pounds === null ? 'Record maximum' : 'Edit maximum'} onPress={model.edit} />
         {pounds !== null && <Button label="Remove maximum" variant="danger" onPress={() => void model.remove()} />}
-      </> : <>
-        <Copy kind="label">{weightLabel}</Copy>
-        <TextInput
-          accessibilityLabel={weightLabel}
-          accessibilityState={{ disabled: model.saving }}
-          value={model.draft}
-          onChangeText={model.change}
-          editable={!model.saving}
-          keyboardType="decimal-pad"
-          style={[styles.input, { color: colors.text, borderColor: colors.secondary, backgroundColor: colors.background }]}
-        />
-        <FormError message={model.error} />
-        <Button label={saveLabel} variant="primary"
-          disabled={model.saving} onPress={async () => {
-            if (await model.save()) onSaved?.();
-          }} />
-        <Button label="Cancel" disabled={model.saving} onPress={model.cancel} />
-      </>}
+      </>;
+    }
+
+    const weightLabel = 'Maximum weight (lb)';
+    const idleSaveLabel = model.canRetrySave ? 'Retry save' : 'Save maximum';
+    return <>
+      <Copy kind="label">{weightLabel}</Copy>
+      <TextInput
+        accessibilityLabel={weightLabel}
+        accessibilityState={{ disabled: model.saving }}
+        value={model.draft}
+        onChangeText={model.change}
+        editable={!model.saving}
+        keyboardType="decimal-pad"
+        returnKeyType="done"
+        submitBehavior="blurAndSubmit"
+        style={[styles.input, { color: colors.text, borderColor: colors.secondary, backgroundColor: colors.background }]}
+      />
+      <FormError message={model.error} />
+      <Button label={model.saving ? 'Saving maximum…' : idleSaveLabel} variant="primary"
+        disabled={model.saving} onPress={async () => {
+          if (await model.save()) onSaved?.();
+        }} />
+      <Button label="Cancel" disabled={model.saving} onPress={model.cancel} />
+    </>;
+  }
+
+  return <>
+    <Copy kind="heading">Personal exercise maximum</Copy>
+    <Resource {...model.maximum}>{pounds => <Card>
+      <Copy kind="value">{pounds === null ? 'No maximum recorded.' : `${pounds} lb`}</Copy>
+      {renderActions(pounds)}
     </Card>}</Resource>
   </>;
 }

@@ -10,6 +10,8 @@ const errors = {
   saveFailed: 'Couldn’t save the maximum. Please try again.',
 };
 
+const weightInputPattern = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
 export function useExerciseMaximumViewModel(catalogId: CatalogExerciseId) {
   const { service, refreshTemplates } = useWorkouts();
   const maximum = useResource(useCallback(() => service.getExerciseMaximum(catalogId), [service, catalogId]));
@@ -21,12 +23,18 @@ export function useExerciseMaximumViewModel(catalogId: CatalogExerciseId) {
   const operation = useRef<SaveExerciseMaximumInput | null>(null);
   const removal = useRef<RemoveExerciseMaximumInput | null>(null);
 
+  function refreshMaximumAndTargets() {
+    // A committed write may have lost its response or been followed by a newer write.
+    maximum.retry();
+    refreshTemplates();
+  }
+
   function edit() {
     if (pending.current || maximum.state.status !== 'ready') return;
     setDraft(maximum.state.data === null ? '' : String(maximum.state.data));
   }
 
-  async function remove(confirmed = false) {
+  async function remove({ confirmed = false } = {}) {
     if (pending.current || draft !== null) return;
     pending.current = true;
     setRemovalStatus('removing');
@@ -40,9 +48,7 @@ export function useExerciseMaximumViewModel(catalogId: CatalogExerciseId) {
       }
       removal.current = null;
       setRemovalStatus(null);
-      // A retry can replay a receipt after a newer maximum has been saved.
-      maximum.retry();
-      refreshTemplates();
+      refreshMaximumAndTargets();
     } catch {
       setRemovalStatus('failed');
     } finally {
@@ -54,10 +60,7 @@ export function useExerciseMaximumViewModel(catalogId: CatalogExerciseId) {
     if (pending.current) return;
     removal.current = null;
     setRemovalStatus(null);
-    if (removalStatus === 'failed') {
-      maximum.retry();
-      refreshTemplates();
-    }
+    if (removalStatus === 'failed') refreshMaximumAndTargets();
   }
 
   function change(value: string) {
@@ -72,8 +75,7 @@ export function useExerciseMaximumViewModel(catalogId: CatalogExerciseId) {
     setError(null);
     if (operation.current) {
       operation.current = null;
-      maximum.retry();
-      refreshTemplates();
+      refreshMaximumAndTargets();
     }
   }
 
@@ -81,7 +83,7 @@ export function useExerciseMaximumViewModel(catalogId: CatalogExerciseId) {
     if (pending.current || draft === null) return;
     const input = draft.trim().replace(',', '.');
     const pounds = Number(input);
-    if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(input) || !Number.isFinite(pounds) || pounds <= 0) {
+    if (!weightInputPattern.test(input) || !Number.isFinite(pounds) || pounds <= 0) {
       setError('invalidWeight');
       return;
     }
@@ -97,9 +99,7 @@ export function useExerciseMaximumViewModel(catalogId: CatalogExerciseId) {
       await service.saveExerciseMaximum(operation.current);
       operation.current = null;
       setDraft(null);
-      // The receipt may describe an earlier save, so read the current value.
-      maximum.retry();
-      refreshTemplates();
+      refreshMaximumAndTargets();
       return true;
     } catch {
       setError('saveFailed');

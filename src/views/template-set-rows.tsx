@@ -20,15 +20,22 @@ const targetModes = [
   { mode: 'percentage', label: '% of maximum' },
 ] as const;
 
+const setFields = {
+  reps: { label: 'reps', placeholder: 'Reps', keyboard: 'number-pad' },
+  weight: { label: 'weight (lb)', placeholder: 'Weight (lb)', keyboard: 'decimal-pad' },
+  percentage: { label: 'percentage', placeholder: '1–100%', keyboard: 'number-pad' },
+} as const;
+
 export function PlannedSetRows({ sets }: { sets: readonly TemplateSet[] }) {
   return <SetSheet columns={['Reps', 'Weight (lb)']}>
     {sets.map(set => {
       const percentage = targetPercentageLabel(set);
-      const weight = percentage ? `${set.targetWeight} lb · ${percentage}` : String(set.targetWeight);
-      const target = percentage ? weight : `${weight} lb`;
+      const pounds = `${set.targetWeight} lb`;
+      const target = percentage ? `${pounds} · ${percentage}` : pounds;
+      const displayedWeight = percentage ? target : String(set.targetWeight);
       return <SetSheetRow key={set.setNumber} number={set.setNumber}
         accessibilityLabel={`Set ${set.setNumber}: ${set.targetReps} reps × ${target}`}
-        values={[<Copy kind="value">{set.targetReps}</Copy>, <Copy kind="value">{weight}</Copy>]} />;
+        values={[<Copy kind="value">{set.targetReps}</Copy>, <Copy kind="value">{displayedWeight}</Copy>]} />;
     })}
   </SetSheet>;
 }
@@ -39,14 +46,16 @@ export function TemplateSetRows({ sets, editor }: {
 }) {
   const { colors } = useTheme();
 
-  function valueCell(set: DraftSet, index: number, field: 'reps' | 'weight' | 'percentage') {
-    const label = field === 'weight' ? 'weight (lb)' : field;
+  function valueCell(set: DraftSet, index: number, field: keyof typeof setFields) {
+    const { label, placeholder, keyboard } = setFields[field];
     return <TextInput
       accessibilityLabel={`Exercise ${editor.exerciseNumber} set ${index + 1} ${label}`}
-      placeholder={field === 'weight' ? 'Weight (lb)' : field === 'percentage' ? '1–100%' : 'Reps'}
+      placeholder={placeholder}
       placeholderTextColor={colors.secondary}
       value={set[field] ?? ''} onChangeText={value => editor.changeSet(index, field, value)}
-      keyboardType={field === 'weight' ? 'decimal-pad' : 'number-pad'}
+      keyboardType={keyboard}
+      returnKeyType="done"
+      submitBehavior="blurAndSubmit"
       editable={!editor.disabled} accessibilityState={{ disabled: editor.disabled }}
       style={[styles.input, { color: colors.text, borderColor: colors.secondary, backgroundColor: colors.background }]}
     />;

@@ -193,6 +193,10 @@ async function readExerciseMaximum(db: LocalSqliteConnection, catalogId: Catalog
   return row?.pounds ?? null;
 }
 
+function hasPercentageTargets(sets: readonly TemplateSet[]): boolean {
+  return sets.some(set => set.targetMode === 'percentage');
+}
+
 function updateTargetsForMaximum(exercise: TemplateExercise, pounds: number | null, operationId: string): TemplateExercise {
   if (pounds !== null) {
     return { ...exercise, sets: resolveTemplateSets(exercise.sets, pounds) };
@@ -200,8 +204,7 @@ function updateTargetsForMaximum(exercise: TemplateExercise, pounds: number | nu
 
   // Removal keeps the last planned pounds and drops the percentage from every set.
   const fixedSets = exercise.sets.map(({ setNumber, targetWeight, targetReps }) => ({ setNumber, targetWeight, targetReps }));
-  const convertedPercentageTarget = exercise.sets.some(set => set.targetMode === 'percentage');
-  const targetConversionId = convertedPercentageTarget ? operationId : exercise.targetConversionId;
+  const targetConversionId = hasPercentageTargets(exercise.sets) ? operationId : exercise.targetConversionId;
   return { ...exercise, targetConversionId, sets: fixedSets };
 }
 
@@ -321,7 +324,7 @@ export function createSqliteWorkoutService(
         const placementId = placements.get(exercise.id) ?? (usesSavedId ? exercise.id : newId());
         const targetConversionId = savedPlacements.get(placementId)?.targetConversionId;
         const draftPredatesConversion = targetConversionId !== undefined && exercise.targetConversionId !== targetConversionId;
-        if (draftPredatesConversion && sets.some(set => set.targetMode === 'percentage')) {
+        if (draftPredatesConversion && hasPercentageTargets(sets)) {
           return { ok: false, code: 'target-conflict' };
         }
         placements.set(exercise.id, placementId);
@@ -360,9 +363,10 @@ export function createSqliteWorkoutService(
       const rows = absentRemoval ? [] : await db.getAllAsync<Pick<TemplateRow, 'id' | 'content'>>(
         'SELECT id, content FROM workout_templates');
       const templates = rows.map(row => ({ id: row.id, content: decodeTemplate(row.content) }));
-      if (pounds === null && !confirmed && templates.some(({ content }) => content.exercises.some(exercise =>
-        exercise.catalogId === catalogId && exercise.sets.some(set => set.targetMode === 'percentage')))) {
-        return { ok: false, code: 'confirmation-required' };
+      if (pounds === null && !confirmed) {
+        const convertsTargets = templates.some(({ content }) => content.exercises.some(exercise =>
+          exercise.catalogId === catalogId && hasPercentageTargets(exercise.sets)));
+        if (convertsTargets) return { ok: false, code: 'confirmation-required' };
       }
 
       await db.runAsync('INSERT INTO exercise_maximum_write_receipts (operation_id, catalog_id, pounds) VALUES (?, ?, ?)',

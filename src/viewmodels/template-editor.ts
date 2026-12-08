@@ -41,16 +41,19 @@ function toDraft(template: TemplateContent): TemplateDraft {
   })) };
 }
 
+function toSetInput(set: DraftSet, index: number): TemplateSetInput {
+  const targetReps = set.reps.trim() === '' ? NaN : Number(set.reps);
+  const planned = { setNumber: index + 1, targetReps };
+  if (set.targetMode === 'percentage') {
+    return { ...planned, targetMode: 'percentage', targetPercentage: readPercentage(set.percentage) };
+  }
+  const targetWeight = set.weight.trim() === '' ? NaN : Number(set.weight);
+  return { ...planned, targetWeight };
+}
+
 function toContent(draft: TemplateDraft): TemplateContent<TemplateSetInput> {
   return validateTemplate({ ...draft, exercises: draft.exercises.map((exercise) => ({ ...exercise,
-    sets: exercise.sets.map((set, index) => {
-      const targetWeight = set.weight.trim() === '' ? NaN : Number(set.weight);
-      const targetReps = set.reps.trim() === '' ? NaN : Number(set.reps);
-      const planned = { setNumber: index + 1, targetReps };
-      return set.targetMode === 'percentage'
-        ? { ...planned, targetMode: 'percentage' as const, targetPercentage: readPercentage(set.percentage) }
-        : { ...planned, targetWeight };
-    }),
+    sets: exercise.sets.map(toSetInput),
   })) });
 }
 

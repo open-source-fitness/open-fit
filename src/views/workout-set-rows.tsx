@@ -74,6 +74,8 @@ function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exer
               onChangeText={value => row.change(name, value)}
               onBlur={() => void row.correct()}
               keyboardType={keyboard}
+              returnKeyType="done"
+              submitBehavior="blurAndSubmit"
               editable={row.editable}
               accessibilityState={{ disabled: !row.editable }}
               style={[styles.input, inputColors]}
