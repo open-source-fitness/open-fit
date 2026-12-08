@@ -1,0 +1,1 @@
+Make a new issue for maintenance to investigate rewriting the app to 2 native codebases: Swift and Kotlin
