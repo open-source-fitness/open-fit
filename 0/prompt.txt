@@ -1,0 +1,68 @@
+Ok, I'm going to ask about the implementation for the maximum UI using $grill-you
+
+---
+
+IS a new react screen created for the maximum recording UI?
+
+---
+
+How many different "paths" are there to the maximum screen?
+
+---
+
+What is the business logic surrounding the maximum UI and the viewModel layer?
+
+---
+
+Is each edit to a maximum given an operation ID?
+
+---
+
+What causes failures that need a retry
+
+---
+
+Ok, let's backtrack a little
+
+---
+
+Go back to before I asked these follow-ups
+
+---
+
+Ask me 3 questions about the implementation to see if I understand it
+
+---
+
+1. The maximum change is saved immediately, the template draft is kept in memory until it is saved.
+2. I'm not sure on this one
+3. The derived percentage should change to reflect the changed maximum. The logged workout will still show 80 of max, because that was the percentage *at that time*
+
+---
+
+For number 2, how is the the result returned but the older weight not applied? Does the service layer just compare time stamps or sequential order of the operation receipts?
+
+---
+
+Ok so 2 different reads happen in this scenario
+
+---
+
+What about when a retry does actually need to be applied? Does that still just return the result and then return before exiting the transaction?
+
+---
+
+So operation receipts only exist for operations that were actually committed to the DB?
+
+---
+
+Understood. Ask 2 more questions to test me
+
+---
+
+1. The second set triggers the confirmation. Only percentage-based targets trigger confirmations about fallback. Fixed targets simply stop displaying derived percentages
+2. Because the target type and target weight need to be changed for those targets in the DB, not just reviewed by the UI
+
+---
+
+Explain number 2 a bit more. What do you mean by a percentage-based target that was saved after the screen loaded?

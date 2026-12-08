@@ -1,0 +1,55 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9BJQKWMJEY3KVG98H4G54BT",
+  "session_id": "01a232a7-bddf-7d20-b186-ffa94cebc297",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-08T19:40:24.153537Z",
+  "branch": "feat/194-exercise-maximums",
+  "checkpoints_count": 17,
+  "save_step_count": 17,
+  "files_touched": [
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "__tests__/template-exercise-editor.test.tsx",
+    "src/services/sqlite-workout-service.ts",
+    "src/viewmodels/exercise-maximum.ts",
+    "src/viewmodels/template-editor.ts",
+    "src/views/exercise-maximum.tsx",
+    "src/views/template-set-rows.tsx",
+    "src/views/workout-set-rows.tsx"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "36fd43c6e0f0",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 307127,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 4844288,
+    "output_tokens": 1755,
+    "api_call_count": 17
+  },
+  "session_token_usage": {
+    "input_tokens": 1218179,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 33239296,
+    "output_tokens": 35396,
+    "api_call_count": 186
+  },
+  "redaction": {
+    "replacements": 33,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 42,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 17
+  }
+}

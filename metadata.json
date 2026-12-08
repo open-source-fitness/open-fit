@@ -1,0 +1,47 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9BJQKWMJEY3KVG98H4G54BT",
+  "strategy": "manual-commit",
+  "branch": "feat/194-exercise-maximums",
+  "checkpoints_count": 17,
+  "files_touched": [
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "__tests__/template-exercise-editor.test.tsx",
+    "src/services/sqlite-workout-service.ts",
+    "src/viewmodels/exercise-maximum.ts",
+    "src/viewmodels/template-editor.ts",
+    "src/views/exercise-maximum.tsx",
+    "src/views/template-set-rows.tsx",
+    "src/views/workout-set-rows.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 307127,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 4844288,
+    "output_tokens": 1755,
+    "api_call_count": 17
+  },
+  "redaction": {
+    "replacements": 33,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 42,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
