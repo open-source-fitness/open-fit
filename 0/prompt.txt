@@ -1,0 +1,33 @@
+Is Expo  capable of making a liquid class / navbar on iOS and a similarly positioned navbar in Samsung?
+
+---
+
+Yeah, let's go ahead and switch to native tabs. Another change we're going to do is revamp the tabs. So the template tab is going to pretty much stay the same. The workouts tab is going to be named history. Settings will stay the same, but the new landing page will be the home tab. The home tab is going to have recent activity. Which will show the last two to three workouts, and tapping on them takes you to the history tab and the entry for that workout. And then the main thing on the home page is going to be the start workout button, and that button will take you to a screen where you select a template to start a workout from, and that will be the new way to start a workout.
+
+---
+
+Some changes were made to the DB, so re-merge main into this worktree
+
+---
+
+In the template screen, let's have the edit template button replace the position of the start workout button. Actually, let's remove the start workout button and have edit template remain a secondary button and take up the length of the screen like start workout does currently.
+
+---
+
+Change that to a primary button.
+
+---
+
+Add a simple animation to the set editor for an exercise inside of a template draft that gives some sort of feedback or indication when a set is added or removed from an exercise.
+
+---
+
+The fade in is good for when a set is added, but when a set is removed, it's pretty choppy. See if you can make that a little smoother. Maybe add a fade out as well.
+
+---
+
+How does the Start Workout button on the home page behave if a user doesn't have any templates created?
+
+---
+
+Okay, the next change. Actually, before I make any more changes, commit the work that you've done so far.
