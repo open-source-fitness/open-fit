@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import {
   calculatePercentageTargetPounds, createTemplateExercise, deriveFixedTargetPercentage, isTargetPercentage, validateTemplate,
@@ -167,16 +168,21 @@ export function useTemplateEditorViewModel(id: string) {
 // A catalog route can add only to a still-open draft identified by its owner route.
 export function useTemplateCatalogSelection(draftId: string | undefined) {
   const { drafts, setDraft, nextDraftItemId, savingTemplate } = useWorkouts();
+  const router = useRouter();
+  const submitted = useRef(false);
   const available = !!draftId && !!drafts[draftId] && !savingTemplate;
-  function add(exercise: CatalogExercise) {
-    if (!available || !draftId) return false;
-    const placementId = `placement-${nextDraftItemId()}`;
-    setDraft(draftId, (draft) => {
-      if (!draft) return draft;
-      const placement = createTemplateExercise(placementId, exercise, []);
-      return { ...draft, exercises: [...draft.exercises, { ...placement, targetMode: 'fixed', sets: [{ rowKey: 'initial', weight: '', reps: '' }] }] };
+  function add(exercises: readonly CatalogExercise[]) {
+    if (!available || !draftId || submitted.current || !exercises.length) return;
+    submitted.current = true;
+    const placements = exercises.map((exercise) => ({
+      ...createTemplateExercise(`placement-${nextDraftItemId()}`, exercise, []),
+      targetMode: 'fixed' as const,
+      sets: [{ rowKey: 'initial', weight: '', reps: '' }],
+    }));
+    setDraft(draftId, (draft) => draft && { ...draft, exercises: [...draft.exercises, ...placements] });
+    router.dismissTo(draftId === 'new' ? '/templates/new' : {
+      pathname: '/templates/[id]', params: { id: draftId },
     });
-    return true;
   }
   return { available, add };
 }

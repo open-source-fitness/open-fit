@@ -4,7 +4,7 @@ import {
   useCatalogExerciseDetailViewModel, useTemplateCatalogExerciseViewModel,
   type CatalogExerciseSummary,
 } from '../viewmodels/exercise-catalog';
-import { useTemplateCatalogSelection, useTemplateDraftViewModel } from '../viewmodels/template-editor';
+import { useTemplateDraftViewModel } from '../viewmodels/template-editor';
 import { useTemplateExerciseViewModel } from '../viewmodels/workouts';
 import { CatalogExerciseImages } from './catalog-exercise-images';
 import { CatalogExerciseFacts } from './catalog-exercise-facts';
@@ -17,11 +17,10 @@ export function CatalogExerciseDetailScreen() {
   }>();
   if (templateId && exerciseId) return <SavedTemplateCatalogExercise templateId={templateId} exerciseId={exerciseId} />;
   if (draftId && exerciseId) return <DraftCatalogExercise draftId={draftId} exerciseId={exerciseId} />;
-  return <CatalogVisitExercise catalogId={catalogId} draftId={draftId} />;
+  return <CatalogVisitExercise catalogId={catalogId} />;
 }
 
-function CatalogVisitExercise({ catalogId, draftId }: { catalogId?: string; draftId?: string }) {
-  const selection = useTemplateCatalogSelection(draftId);
+function CatalogVisitExercise({ catalogId }: { catalogId?: string }) {
   const router = useRouter();
   const item = useCatalogExerciseDetailViewModel(catalogId);
   if (!item) return (
@@ -30,12 +29,7 @@ function CatalogVisitExercise({ catalogId, draftId }: { catalogId?: string; draf
       <Button label="Open catalog" onPress={() => router.replace('/templates/catalog')} />
     </Screen>
   );
-  const onAdd = draftId && selection.available ? () => {
-    if (selection.add(item.exercise)) router.dismissTo(draftId === 'new' ? '/templates/new' : {
-      pathname: '/templates/[id]', params: { id: draftId },
-    });
-  } : undefined;
-  return <Screen><CatalogExerciseContent item={item} onAdd={onAdd} /></Screen>;
+  return <Screen><CatalogExerciseContent item={item} /></Screen>;
 }
 
 function SavedTemplateCatalogExercise({ templateId, exerciseId }: { templateId: string; exerciseId: string }) {
@@ -67,14 +61,13 @@ function TemplateCatalogExercise({ snapshot, onMaximumSaved }: { snapshot: Catal
   return <Resource {...lookup}>{item => <CatalogExerciseContent item={item} onMaximumSaved={onMaximumSaved} />}</Resource>;
 }
 
-function CatalogExerciseContent({ item, onAdd, onMaximumSaved }: {
-  item: CatalogExerciseSummary; onAdd?: () => void; onMaximumSaved?: () => void;
+function CatalogExerciseContent({ item, onMaximumSaved }: {
+  item: CatalogExerciseSummary; onMaximumSaved?: () => void;
 }) {
   const { exercise } = item;
   return (
     <>
       <Copy kind="title">{exercise.name}</Copy>
-      {onAdd ? <Button label="Add to template" variant="primary" onPress={onAdd} /> : null}
       <CatalogExerciseImages key={exercise.catalogId} images={exercise.images} name={exercise.name} />
       <CatalogExerciseFacts item={item} />
       <ExerciseMaximum key={`maximum:${exercise.catalogId}`} catalogId={exercise.catalogId} onSaved={onMaximumSaved} />

@@ -60,7 +60,9 @@ test('requires a local name, then saves and reopens a template with the bundled 
   expect(screen.getByRole('image', { name: 'Barbell Bench Press — Start image' })).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Next image' }));
   expect(screen.getByRole('image', { name: 'Barbell Bench Press — Peak image' })).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'Add to template' }));
+  await testRouter.back();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Select Barbell Bench Press' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Add 1 exercise' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '25');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '8');
@@ -212,8 +214,8 @@ async function startDraft(title: string) {
 
 async function addExercise(name: string, placement: number, targets: [string, string][]) {
   await fireEvent.press(screen.getByRole('button', { name: 'Add exercise' }));
-  await fireEvent.press(await screen.findByRole('button', { name: new RegExp(`^View ${name}`) }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Add to template' }));
+  await fireEvent.press(await screen.findByRole('checkbox', { name: `Select ${name}` }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Add 1 exercise' }));
   await fireEvent.press(screen.getByRole('button', { name: `Sets for exercise ${placement}` }));
   for (const [index, [weight, reps]] of targets.entries()) {
     if (index > 0) await fireEvent.press(screen.getByRole('button', { name: 'Add set' }));

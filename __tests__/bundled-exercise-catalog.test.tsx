@@ -29,7 +29,11 @@ test('both poses use packaged images when browsing and after saving a template',
   await fireEvent.press(screen.getByRole('button', { name: /^View Barbell Bench Press\./ }));
   expect(app.getSearchParams().catalogId).toBe('repdb:bench-press');
   await expectBundledPoses();
-  await fireEvent.press(screen.getByRole('button', { name: 'Add to template' }));
+  expect(screen.queryByRole('button', { name: 'Add to template' })).toBeNull();
+  await testRouter.back();
+  expect(app.getPathname()).toBe('/templates/catalog');
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Select Barbell Bench Press' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Add 1 exercise' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '10');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '8');

@@ -22,6 +22,8 @@ async function openCatalog() {
 
 test('case-insensitive name search narrows the loaded catalog without another load', async () => {
   const loadPayload = await openCatalog();
+  expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: 'Add exercises' })).toBeNull();
   await fireEvent.changeText(screen.getByRole('search', { name: 'Search exercises' }), 'PRESS');
   expect(screen.getAllByText(/^(Bench press|Z press)$/).map((node) => node.props.children)).toEqual(['Bench press', 'Z press']);
   expect(screen.queryByText('Cable row')).toBeNull();
