@@ -73,15 +73,15 @@ test('starts a SQLite workout from Home and reopens its result from Recent Activ
   expect(app.getPathname()).toBe(`/workouts/${completed.id}`);
 });
 
-test('history routes retry failed reads and show reopened sessions with independently expandable set results', async () => {
+test('history retries failed reads and shows only recorded sets with their original numbering', async () => {
   let now = '2026-11-28T15:00:00.000Z';
   const storage = createSqliteWorkoutService(
     createLocalDatabase(() => openDatabase('training.db')), mockRandomUUID, () => new Date(now),
   );
   const bench: TemplateExercise = {
-    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
+    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: ['Pectoralis major'], secondaryMuscles: ['Triceps'],
     equipment: { kind: 'required', name: 'Barbell' },
-    sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }],
+    sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }, { setNumber: 2, targetWeight: 105, targetReps: 6 }],
   };
   const template = await storage.createTemplate({
     title: 'Morning training', description: '',
@@ -98,7 +98,7 @@ test('history routes retry failed reads and show reopened sessions with independ
   await storage.updateTemplateDetails(template.id, { title: 'Afternoon training', description: '' });
   const second = await start('second');
   await storage.saveSessionSet({
-    sessionId: second.id, sessionExerciseId: second.exercises[0].id, setNumber: 1,
+    sessionId: second.id, sessionExerciseId: second.exercises[0].id, setNumber: 2,
     operationId: 'attempt', expectedVersion: 0, actualReps: 0, actualWeight: 97.5,
   });
   now = '2026-11-28T15:35:00.000Z';
@@ -131,17 +131,21 @@ test('history routes retry failed reads and show reopened sessions with independ
   expect(await screen.findByText('We couldn’t load this. Please try again.')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByText(/Completed.*25 min/)).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: /^Bench press,/, expanded: false }));
-  await fireEvent.press(screen.getByRole('button', { name: /^Barbell row,/, expanded: false }));
+  expect(screen.queryByText('Barbell row')).toBeNull();
+  expect(screen.queryByText(/Primary muscles|Secondary muscles/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Bench press, 1 set, Equipment · Barbell', expanded: false }));
   expect(screen.getByText('Attempted')).toBeVisible();
   expect(screen.getByText('0 reps × 97.5 lb')).toBeVisible();
-  expect(screen.getByLabelText('Set 1. Target: 8 reps × 95 lb. Recorded: Attempted, 0 reps × 97.5 lb.')).toBeVisible();
-  expect(screen.getByText('Unrecorded')).toBeVisible();
-  expect(screen.getByLabelText('Set 1. Target: 8 reps × 95 lb. Recorded: Unrecorded.')).toBeVisible();
+  expect(screen.getByLabelText('Set 2. Target: 6 reps × 105 lb. Recorded: Attempted, 0 reps × 97.5 lb.')).toBeVisible();
+  expect(screen.queryByLabelText(/^Set 1\./)).toBeNull();
+  expect(screen.queryByText('Unrecorded')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: /^Bench press,/, expanded: true }));
   expect(screen.queryByText('Attempted')).toBeNull();
-  expect(screen.getByText('Unrecorded')).toBeVisible();
 
+  await testRouter.back('/workouts');
+  await fireEvent.press(screen.getByRole('button', { name: /Morning training.*Stopped/ }));
+  expect(await screen.findByText('No sets were recorded.')).toBeVisible();
+  expect(screen.queryByText('Bench press')).toBeNull();
   await testRouter.back('/workouts');
   await fireEvent.press(screen.getByRole('button', { name: /^Settings, tab/ }));
   expect(await reopened.finalizeSession({ sessionId: active.id, outcome: 'stopped' })).toMatchObject({ ok: true });
@@ -357,7 +361,8 @@ test('logs independent sets while a write is pending, waits to complete, and reo
   expect(screen.getByText('Attempted')).toBeVisible();
   expect(screen.getByText('0 reps × 97.5 lb')).toBeVisible();
   expect(screen.getByText('8 reps × 95 lb · 95% of max')).toBeVisible();
-  expect(screen.getByText('Unrecorded')).toBeVisible();
+  expect(screen.queryByText('Unrecorded')).toBeNull();
+  expect(screen.queryByLabelText(/^Set 3\./)).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(await screen.findByRole('button', { name: /^Logging plan/ })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
@@ -582,7 +587,8 @@ test.each(['clear first', 'blur first', 'blur fails first'])('clears a recorded 
   await act(() => releaseCorrection());
   await fireEvent.press((await screen.findAllByRole('button', { name: /^Bench press,/ }))[0]);
   expect(clear).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: order === 'blur first' ? 2 : 1 }));
-  expect(screen.getByLabelText('Set 1. Target: 8 reps × 95 lb. Recorded: Unrecorded.')).toBeVisible();
+  expect(screen.queryByLabelText(/^Set 1\./)).toBeNull();
+  expect(screen.getByLabelText(/^Set 2\./)).toBeVisible();
 });
 
 test('keeps a failed correction across routes, then reconciles a stale retry while preserving the draft', async () => {

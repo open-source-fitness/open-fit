@@ -12,7 +12,7 @@ test('opens Home first and routes recent activity into History', async () => {
   await fireEvent.press(upperBody);
   expect(app.getPathname()).toBe('/workouts/upper-nov-06');
   expect(screen.getByRole('button', { name: /^History, tab/, selected: true })).toBeVisible();
-  await fireEvent.press(await screen.findByRole('button', { name: 'Bench press, 3 sets, Primary muscles · Chest · Secondary muscles · Triceps · Equipment · Barbell' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Bench press, 3 sets, Equipment · Barbell' }));
   expect(await screen.findByLabelText('Set 3. Target: 8 reps × 115 lb. Recorded: 6 reps × 115 lb.')).toBeVisible();
   expect(screen.getAllByLabelText(/Target: 8 reps × 115 lb/)).toHaveLength(2);
   await testRouter.back();
@@ -60,19 +60,19 @@ test('an unknown template shows a useful missing-record state', async () => {
 test('session exercises expand independently, survive tab changes, and reset on reopening', async () => {
   await renderLocalRouter( { initialUrl: '/workouts' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
-  const bench = await screen.findByRole('button', { name: 'Bench press, 3 sets, Primary muscles · Chest · Secondary muscles · Triceps · Equipment · Barbell', expanded: false });
+  const bench = await screen.findByRole('button', { name: 'Bench press, 3 sets, Equipment · Barbell', expanded: false });
   expect(screen.queryByLabelText(/Recorded: 6 reps × 115 lb/)).toBeNull();
   await fireEvent.press(bench);
-  await fireEvent.press(screen.getByRole('button', { name: 'Dumbbell row, 2 sets, Primary muscles · Back · Secondary muscles · Biceps · Equipment · Dumbbell' }));
-  expect(screen.getByRole('button', { name: 'Bench press, 3 sets, Primary muscles · Chest · Secondary muscles · Triceps · Equipment · Barbell', expanded: true })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Dumbbell row, 2 sets, Primary muscles · Back · Secondary muscles · Biceps · Equipment · Dumbbell', expanded: true })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Dumbbell row, 2 sets, Equipment · Dumbbell' }));
+  expect(screen.getByRole('button', { name: 'Bench press, 3 sets, Equipment · Barbell', expanded: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Dumbbell row, 2 sets, Equipment · Dumbbell', expanded: true })).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   expect(screen.getByLabelText('Set 3. Target: 8 reps × 115 lb. Recorded: 6 reps × 115 lb.')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'Bench press, 3 sets, Primary muscles · Chest · Secondary muscles · Triceps · Equipment · Barbell' }));
-  expect(screen.getByRole('button', { name: 'Dumbbell row, 2 sets, Primary muscles · Back · Secondary muscles · Biceps · Equipment · Dumbbell', expanded: true })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Bench press, 3 sets, Equipment · Barbell' }));
+  expect(screen.getByRole('button', { name: 'Dumbbell row, 2 sets, Equipment · Dumbbell', expanded: true })).toBeVisible();
   await testRouter.back('/workouts');
   await fireEvent.press(screen.getByRole('button', { name: /Upper body/ }));
-  expect(await screen.findByRole('button', { name: 'Bench press, 3 sets, Primary muscles · Chest · Secondary muscles · Triceps · Equipment · Barbell', expanded: false })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Dumbbell row, 2 sets, Primary muscles · Back · Secondary muscles · Biceps · Equipment · Dumbbell', expanded: false })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Bench press, 3 sets, Equipment · Barbell', expanded: false })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Dumbbell row, 2 sets, Equipment · Dumbbell', expanded: false })).toBeVisible();
 });

@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { SessionExercise, SessionSet, WorkoutSession } from '../models/workout';
 import { useTheme } from '../viewmodels/theme';
 import { sessionSummary, useSessionsViewModel, useSessionViewModel } from '../viewmodels/workouts';
-import { ExerciseSummary, exerciseSummaryText } from './exercise-summary';
+import { exerciseEquipmentText } from './exercise-summary';
 import { SetSheet, SetSheetRow } from './set-sheet';
 import { workoutTargetLabel } from './target-percentage';
 import { Card, Copy, LinkCard, Resource, RuledList, Screen } from './ui';
@@ -57,13 +57,7 @@ export function WorkoutDetailScreen() {
       <Resource {...model}>
         {(session) =>
           session ? (
-            <>
-              <Copy kind="title">{session.title}</Copy>
-              <Copy kind="muted">{sessionSummary(session)}</Copy>
-              {session.exercises.map((exercise) => (
-                <SessionExerciseCard key={exercise.id} exercise={exercise} />
-              ))}
-            </>
+            <RecordedWorkout session={session} />
           ) : (
             <Card>
               <Copy>This workout couldn’t be found.</Copy>
@@ -75,15 +69,32 @@ export function WorkoutDetailScreen() {
   );
 }
 
-function SessionExerciseCard({ exercise }: { exercise: SessionExercise }) {
+type RecordedSet = Extract<SessionSet, { actualReps: number }>;
+
+function RecordedWorkout({ session }: { session: WorkoutSession }) {
+  const exercises = session.exercises.flatMap((exercise) => {
+    const sets = exercise.sets.filter(set => set.actualReps !== null);
+    return sets.length ? [{ exercise, sets }] : [];
+  });
+  return <>
+    <Copy kind="title">{session.title}</Copy>
+    <Copy kind="muted">{sessionSummary(session)}</Copy>
+    {exercises.length ? exercises.map(({ exercise, sets }) => (
+      <SessionExerciseCard key={exercise.id} exercise={exercise} sets={sets} />
+    )) : <Card><Copy>No sets were recorded.</Copy></Card>}
+  </>;
+}
+
+function SessionExerciseCard({ exercise, sets }: { exercise: SessionExercise; sets: readonly RecordedSet[] }) {
   const [expanded, setExpanded] = useState(false);
   const { colors } = useTheme();
-  const count = `${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'}`;
+  const count = `${sets.length} ${sets.length === 1 ? 'set' : 'sets'}`;
+  const equipment = exerciseEquipmentText(exercise);
   return (
     <Card>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${exercise.name}, ${count}, ${exerciseSummaryText(exercise)}`}
+        accessibilityLabel={`${exercise.name}, ${count}, ${equipment}`}
         accessibilityState={{ expanded }}
         onPress={() => setExpanded((value) => !value)}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}
@@ -91,7 +102,7 @@ function SessionExerciseCard({ exercise }: { exercise: SessionExercise }) {
         <View style={{ flex: 1, gap: 6 }}>
           <Copy kind="heading">{exercise.name}</Copy>
           <Copy kind="muted">{count}</Copy>
-          <ExerciseSummary exercise={exercise} />
+          <Copy kind="muted">{equipment}</Copy>
         </View>
         <Ionicons
           name={expanded ? 'chevron-up' : 'chevron-down'}
@@ -100,18 +111,18 @@ function SessionExerciseCard({ exercise }: { exercise: SessionExercise }) {
           accessible={false}
         />
       </Pressable>
-      {expanded && exercise.sets.length > 0 ? (
+      {expanded ? (
         <SetSheet columns={['Target', 'Recorded']}>
-          {exercise.sets.map((set) => <SessionSetRow key={set.setNumber} set={set} />)}
+          {sets.map((set) => <SessionSetRow key={set.setNumber} set={set} />)}
         </SetSheet>
       ) : null}
     </Card>
   );
 }
 
-function SessionSetRow({ set }: { set: SessionSet }) {
+function SessionSetRow({ set }: { set: RecordedSet }) {
   const target = workoutTargetLabel(set);
-  const recorded = set.actualReps === null ? 'Unrecorded' : `${set.actualReps} reps × ${set.actualWeight} lb`;
+  const recorded = `${set.actualReps} reps × ${set.actualWeight} lb`;
   const attempted = set.actualReps === 0;
   return (
     <SetSheetRow
