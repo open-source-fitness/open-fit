@@ -3,8 +3,9 @@ import { Alert, TextInput, View } from 'react-native';
 import type { useTemplateEditorViewModel } from '../viewmodels/template-editor';
 import { controlRadius } from '../theme/palette';
 import { useTheme } from '../viewmodels/theme';
-import { Button, Card, Copy, FormError, IconButton } from './ui';
+import { AddRow, Button, Card, Copy, FormError, IconButton } from './ui';
 import { ReorderableExercises } from './reorderable-exercises';
+import { ExerciseTraceLine } from './exercise-trace';
 
 type Editor = ReturnType<typeof useTemplateEditorViewModel>;
 
@@ -32,17 +33,17 @@ export function TemplateForm({ model }: { model: Editor }) {
       <TemplateField label="Template description" value={draft.description} onChange={(value) => model.change('description', value)} disabled={model.saving} multiline />
     </Card>
     <Copy kind="heading">{draft.exercises.length} {draft.exercises.length === 1 ? 'exercise' : 'exercises'}</Copy>
-    <ReorderableExercises exercises={draft.exercises} disabled={model.saving} onMove={model.moveExercise}>{(exercise, index) => <Card key={exercise.id}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flex: 1 }}><Copy kind="heading">{exercise.name}</Copy></View>
-        <Button label="Sets" accessibilityLabel={`Sets for exercise ${index + 1}`} disabled={model.saving} onPress={() => router.push({
-          pathname: '/templates/edit-exercise', params: { draftId: model.id, exerciseId: exercise.id },
-        })} />
-        <IconButton label={`Remove exercise ${index + 1}`} icon="trash-outline" disabled={model.saving} onPress={() => model.removeExercise(exercise.id)} />
-      </View>
-      <Copy kind="muted">{exercise.sets.length} {exercise.sets.length === 1 ? 'set' : 'sets'}</Copy>
-    </Card>}</ReorderableExercises>
-    <Button label="Add exercise" disabled={model.saving} onPress={() => router.push({ pathname: '/templates/catalog', params: { draftId: model.id } })} />
+    <ReorderableExercises exercises={draft.exercises} disabled={model.saving} onMove={model.moveExercise}>{(exercise, index) => (
+      <ExerciseTraceLine title={exercise.name}
+        description={`${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'}`}
+        trailing={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Button label="Sets" accessibilityLabel={`Sets for exercise ${index + 1}`} disabled={model.saving} onPress={() => router.push({
+            pathname: '/templates/edit-exercise', params: { draftId: model.id, exerciseId: exercise.id },
+          })} />
+          <IconButton label={`Remove exercise ${index + 1}`} icon="trash-outline" disabled={model.saving} onPress={() => model.removeExercise(exercise.id)} />
+        </View>} />
+    )}</ReorderableExercises>
+    <AddRow label="Add exercise" disabled={model.saving} onPress={() => router.push({ pathname: '/templates/catalog', params: { draftId: model.id } })} />
     <FormError message={model.error ?? ''} />
     {model.targetConflict && <Button label="Reload saved template" disabled={model.saving} onPress={() => {
       Alert.alert('Reload saved template?', 'Reloading discards the unsaved changes in this draft.', [

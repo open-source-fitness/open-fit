@@ -42,7 +42,7 @@ test('requires a local name, then saves and reopens a template with the bundled 
   await fireEvent.press(screen.getByRole('button', { name: 'Got it' }));
   expect(screen.queryByText(notice)).toBeNull();
   const name = await screen.findByLabelText('Display name');
-  expect(screen.queryByRole('button', { name: /^Workouts, tab/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^History, tab/ })).toBeNull();
   await fireEvent.changeText(name, '   ');
   await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Enter a display name.');
@@ -50,22 +50,26 @@ test('requires a local name, then saves and reopens a template with the bundled 
   await fireEvent.changeText(name, '  Alex  ');
   await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
   expect(await screen.findByText('Hi, Alex!')).toBeVisible();
-  expect(await screen.findByText('No templates yet.')).toBeVisible();
-  await startDraft('Offline plan');
+  await fireEvent.press(screen.getByRole('button', { name: 'Start workout' }));
+  expect(await screen.findByText('Create a template to start a workout.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Create template' }));
+  await fireEvent.changeText(await screen.findByLabelText('Template title'), 'Offline plan');
   await fireEvent.press(screen.getByRole('button', { name: 'Add exercise' }));
   await fireEvent.changeText(await screen.findByRole('search', { name: 'Search exercises' }), 'Barbell bench press');
   await fireEvent.press(screen.getByRole('button', { name: /^View Barbell Bench Press\./ }));
   expect(screen.getByRole('image', { name: 'Barbell Bench Press — Start image' })).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Next image' }));
   expect(screen.getByRole('image', { name: 'Barbell Bench Press — Peak image' })).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'Add to template' }));
+  await testRouter.back();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Select Barbell Bench Press' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Add 1 exercise' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '25');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '8');
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await screen.findByRole('button', { name: 'Edit Template' });
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   expect(await screen.findByText('No workouts yet.')).toBeVisible();
   expect(screen.queryByText('Sample workouts')).toBeNull();
 
@@ -73,7 +77,8 @@ test('requires a local name, then saves and reopens a template with the bundled 
   closeConnections();
   const app = await renderRouter('./app');
   expect(await screen.findByText('Hi, Alex!')).toBeVisible();
-  expect(app.getPathname()).toBe('/templates');
+  expect(app.getPathname()).toBe('/home');
+  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   await fireEvent.press(await screen.findByRole('button', { name: /^Offline plan/ }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Edit Template' }));
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Revised plan');
@@ -91,7 +96,7 @@ test('a failed SQLite open gates a direct training link until the user retries',
   await renderRouter('./app', { initialUrl: '/workouts' });
   expect(await screen.findByRole('alert')).toHaveTextContent('Your local data couldn’t be opened. Please try again.');
   expect(screen.queryByLabelText('Display name')).toBeNull();
-  expect(screen.queryByRole('button', { name: /^Workouts, tab/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^History, tab/ })).toBeNull();
 
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Got it' }));
@@ -148,6 +153,8 @@ test('an earlier SQLite database keeps its template through onboarding, a rename
   const name = await screen.findByLabelText('Display name');
   await fireEvent.changeText(name, 'Alex');
   await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
+  await screen.findByText('Hi, Alex!');
+  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(await screen.findByRole('button', { name: /^Earlier plan/ })).toBeVisible();
   const migrated = openFixture('open-fit.db');
   try {
@@ -178,6 +185,7 @@ test('an earlier SQLite database keeps its template through onboarding, a rename
   closeConnections();
   await renderRouter('./app');
   expect(await screen.findByText('Hi, Blair!')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   await fireEvent.press(await screen.findByRole('button', { name: /^Earlier plan/ }));
   expect(await screen.findByText('Saved in schema version 2')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Saved press' }));
@@ -196,7 +204,7 @@ async function templates(storage = service(), catalogAvailable = true) {
     }, { id: 'row', name_en: 'Catalog row', equipment: 'dumbbell' }] };
   });
   await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout
-    workoutServiceFactory={() => storage} catalogService={catalogService} displayNameStore={namedDisplayStore} /> } });
+    workoutServiceFactory={() => storage} catalogService={catalogService} displayNameStore={namedDisplayStore} /> } }, { initialUrl: '/templates' });
 }
 
 async function startDraft(title: string) {
@@ -206,8 +214,8 @@ async function startDraft(title: string) {
 
 async function addExercise(name: string, placement: number, targets: [string, string][]) {
   await fireEvent.press(screen.getByRole('button', { name: 'Add exercise' }));
-  await fireEvent.press(await screen.findByRole('button', { name: new RegExp(`^View ${name}`) }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Add to template' }));
+  await fireEvent.press(await screen.findByRole('checkbox', { name: `Select ${name}` }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Add 1 exercise' }));
   await fireEvent.press(screen.getByRole('button', { name: `Sets for exercise ${placement}` }));
   for (const [index, [weight, reps]] of targets.entries()) {
     if (index > 0) await fireEvent.press(screen.getByRole('button', { name: 'Add set' }));
@@ -642,6 +650,30 @@ test('saves and reopens mixed targets using the current maximum instead of the d
   ]);
   closeConnections();
   expect(await service().getTemplate(result.template.id)).toEqual(result.template);
+});
+
+test('keeps saved mixed targets until choosing one mode for the exercise', async () => {
+  const storage = service();
+  await storage.saveExerciseMaximum({ catalogId: retiredPress.catalogId, pounds: 201, operationId: 'initial' });
+  const saved = await storage.createTemplate(percentagePress(80));
+  await templates(storage);
+  await fireEvent.press(await screen.findByRole('button', { name: /^Mixed press/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
+  expect(screen.getByText('100.5 lb')).toBeVisible();
+  expect(screen.getByText('80%')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add set' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('switch', { name: 'Percentage Based targets', checked: false }));
+  expect(screen.getByLabelText('Exercise 1 set 1 percentage')).toHaveDisplayValue('50');
+  expect(screen.getByLabelText('Exercise 1 set 2 percentage')).toHaveDisplayValue('80');
+  expect(await storage.getTemplate(saved.id)).toEqual(saved);
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('button', { name: 'Edit Template' });
+  expect((await storage.getTemplate(saved.id))?.exercises[0].sets).toMatchObject([
+    { targetMode: 'percentage', targetPercentage: 50, targetWeight: 100.5 },
+    { targetMode: 'percentage', targetPercentage: 80, targetWeight: 160.8 },
+  ]);
 });
 
 test('identifies the missing maximum, leaves the template intact, and allows the same draft to retry', async () => {

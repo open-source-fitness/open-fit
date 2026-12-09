@@ -18,7 +18,7 @@ test('saved template exercise opens current catalog details and its maximum with
   const app = await renderRouter({
     appDir: './app',
     overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} catalogService={catalog} /> },
-  });
+  }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Bench press' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'View catalog exercise' }));
@@ -52,7 +52,7 @@ test('retired exercise placements show their saved details and share one maximum
   await renderRouter({
     appDir: './app',
     overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} catalogService={catalog} /> },
-  });
+  }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Retired press' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'View catalog exercise' }));
@@ -77,7 +77,7 @@ test('saved template overview opens an exercise image and compact read-only sets
   await service.updateTemplate(template.id, { ...template, exercises: template.exercises.map((exercise) => ({
     ...exercise, images: { preferred: 'main', main: 'https://example.org/saved-exercise.webp' },
   })) });
-  const app = await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> } });
+  const app = await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> } }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   expect(screen.getByRole('button', { name: 'Bench press' })).toBeVisible();
   expect(screen.queryByLabelText('Set 1: 8 reps × 95 lb')).toBeNull();
@@ -92,7 +92,7 @@ test('saved template overview opens an exercise image and compact read-only sets
   expect(screen.getByLabelText('Set 3: 8 reps × 115 lb')).toBeVisible();
   expect(screen.queryByLabelText('Exercise 1 set 1 reps')).toBeNull();
   expect(screen.queryByRole('button', { name: /Add set|Remove.*set/ })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByLabelText('Set 1: 8 reps × 95 lb')).toBeVisible();
   await testRouter.back();

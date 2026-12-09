@@ -1,0 +1,34 @@
+[
+ {
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "sport",
+  "axes": "light/display-condensed/chromatic-volt",
+  "hero": null,
+  "nav": "masthead and mobile bottom tabs",
+  "footer": null,
+  "imagery": "working prototype with repository fixtures",
+  "photos": [],
+  "entry": "prototypes/training-sheet/index.html",
+  "fingerprint": [
+   "template index",
+   "split set sheet",
+   "fixed mobile tabs",
+   "ruled set tables",
+   "inline exercise catalog",
+   "history comparison"
+  ],
+  "sections": [
+   "Templates",
+   "Template editor",
+   "Workout",
+   "History",
+   "Account"
+  ],
+  "signature": "Ruled set sheet from planned targets to recorded performance",
+  "waived": [],
+  "prompt": "Design a basic LibreLift app UI from scratch for issue #135 using Hallmark.",
+  "date": "2026-11-22",
+  "mode": "build"
+ }
+]

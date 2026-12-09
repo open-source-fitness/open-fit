@@ -15,7 +15,7 @@ function payload(exercises: readonly unknown[]) {
 
 async function openCatalog(loadPayload: CatalogPayloadLoader) {
   const catalogService = createExerciseCatalogService(loadPayload);
-  const app = await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={createSampleWorkoutService} displayNameStore={namedDisplayStore} catalogService={catalogService} /> } });
+  const app = await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={createSampleWorkoutService} displayNameStore={namedDisplayStore} catalogService={catalogService} /> } }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: 'Exercise catalog' }));
   return app;
 }
@@ -132,7 +132,7 @@ test('the open catalog retains results across tab changes and a new visit loads 
     .mockResolvedValueOnce(payload([{ ...bench, name_en: 'New catalog exercise' }]));
   await openCatalog(loadPayload);
   expect(await screen.findByText('Bench press')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByText('Bench press')).toBeVisible();
   expect(loadPayload).toHaveBeenCalledTimes(1);

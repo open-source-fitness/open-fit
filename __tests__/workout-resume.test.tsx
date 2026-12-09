@@ -91,9 +91,9 @@ test('foregrounding from Workouts returns to the active exercise list', async ()
   await changeAppState('active');
   const app = await launch(store);
   await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Barbell row. 1 set' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Barbell row\./ }));
   await waitFor(() => expect(app.getPathname()).toBe('/templates/active-exercise'));
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   expect(await screen.findByText('No workouts yet.')).toBeVisible();
 
   await changeAppState('inactive');
@@ -101,9 +101,9 @@ test('foregrounding from Workouts returns to the active exercise list', async ()
   expect(app.getPathname()).toBe('/workouts');
   await changeAppState('active');
 
-  expect(await screen.findByRole('button', { name: 'Barbell row. 1 set' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: /^Barbell row\./ })).toBeVisible();
   expect(app.getPathname()).toBe('/templates/active-workout');
-  expect(app.getSearchParams()).toEqual({ sessionId: session.id });
+  expect(app.getSearchParams().sessionId).toBe(session.id);
 });
 
 test('foregrounding during logging keeps the same exercise and refreshes its pinned clock', async () => {
@@ -111,8 +111,8 @@ test('foregrounding during logging keeps the same exercise and refreshes its pin
   const session = await startWorkout(store);
   const app = await launch(store);
   await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
-  expect(await screen.findByLabelText('Elapsed time, 0 hours, 1 minutes, 5 seconds')).toHaveTextContent('01:05');
-  await fireEvent.press(await screen.findByRole('button', { name: 'Barbell row. 1 set' }));
+  expect(await screen.findByLabelText('Elapsed time, 0 hours, 1 minutes, 5 seconds')).toHaveTextContent(/01:05$/);
+  await fireEvent.press(await screen.findByRole('button', { name: /^Barbell row\./ }));
   const clock = await screen.findByLabelText('Elapsed time, 0 hours, 1 minutes, 5 seconds');
   expect(clock).toHaveTextContent(/01:05$/);
   for (let ancestor = clock.parent; ancestor; ancestor = ancestor.parent) {
@@ -145,10 +145,10 @@ test('a fresh launch offers Resume workout and reopens the session with its comm
   const app = await launch(reopened);
   const resume = await screen.findByRole('button', { name: 'Resume workout' });
   await changeAppState('active');
-  expect(app.getPathname()).toBe('/templates');
+  expect(app.getPathname()).toBe('/home');
   await fireEvent.press(resume);
-  expect(await screen.findByLabelText('Elapsed time, 0 hours, 25 minutes, 42 seconds')).toHaveTextContent('25:42');
-  await fireEvent.press(await screen.findByRole('button', { name: 'Barbell row. 1 set' }));
+  expect(await screen.findByLabelText('Elapsed time, 0 hours, 25 minutes, 42 seconds')).toHaveTextContent(/25:42$/);
+  await fireEvent.press(await screen.findByRole('button', { name: /^Barbell row\./ }));
   expect(await screen.findByLabelText('Elapsed time, 0 hours, 25 minutes, 42 seconds')).toBeVisible();
   expect(app.getPathname()).toBe('/templates/active-exercise');
   expect(app.getSearchParams()).toEqual({ sessionId: session.id, exerciseId: exercise.id });

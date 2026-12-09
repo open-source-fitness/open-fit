@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Keyboard, PanResponder, View } from 'react-native';
+import { AccessibilityInfo, Keyboard, PanResponder, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { controlRadius } from '../theme/palette';
 import { useTheme } from '../viewmodels/theme';
+import { TraceNode } from './trace';
 import { IconButton, Copy, useScreenScroll } from './ui';
 
 interface Placement { readonly id: string; readonly name: string }
@@ -78,22 +80,34 @@ export function ReorderableExercises<T extends Placement>({ exercises, disabled,
   }, [preview?.id]);
   useEffect(() => () => { if (active.current) latest.current.scroll.endDrag(); }, []);
 
-  return <View ref={root} style={{ gap: 20 }}>
+  return <View ref={root}>
     {exercises.map((exercise, index) => <View key={exercise.id}
       onLayout={(event) => { rows.current[exercise.id] = event.nativeEvent.layout; }}
       style={{ zIndex: preview?.id === exercise.id ? 1 : 0,
-        transform: [{ translateY: preview?.id === exercise.id ? preview.translation : 0 }],
-        borderColor: preview?.target === index ? colors.accent : 'transparent', borderWidth: 2, borderRadius: 18 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <DragHandle label={`Reorder exercise ${index + 1}`} disabled={disabled} onStart={(y) => start(exercise.id, y)} onMove={move} onFinish={finish} />
-        <View style={{ flex: 1 }}><Copy>{preview?.id === exercise.id ? `Move to position ${preview.target + 1}` : `Exercise ${index + 1}`}</Copy></View>
-        <IconButton label={`Move exercise ${index + 1} up`} icon="arrow-up-outline" disabled={disabled || index === 0 || !!preview} onPress={() => onMove(exercise.id, index - 1)} />
-        <IconButton label={`Move exercise ${index + 1} down`} icon="arrow-down-outline" disabled={disabled || index === exercises.length - 1 || !!preview} onPress={() => onMove(exercise.id, index + 1)} />
+        transform: [{ translateY: preview?.id === exercise.id ? preview.translation : 0 }] }}>
+      <View style={[styles.row, preview?.id === exercise.id && { backgroundColor: colors.surface }]}>
+        <TraceNode connectAbove={index > 0} connectBelow={index < exercises.length - 1}>
+          <DragHandle label={`Reorder exercise ${index + 1}`} disabled={disabled} onStart={(y) => start(exercise.id, y)} onMove={move} onFinish={finish} />
+        </TraceNode>
+        <View style={styles.description}>
+          {children(exercise, index)}
+          {preview?.id === exercise.id && <Copy kind="muted">Move to position {preview.target + 1}</Copy>}
+        </View>
+        <View>
+          <IconButton label={`Move exercise ${index + 1} up`} icon="arrow-up-outline" disabled={disabled || index === 0 || !!preview} onPress={() => onMove(exercise.id, index - 1)} />
+          <IconButton label={`Move exercise ${index + 1} down`} icon="arrow-down-outline" disabled={disabled || index === exercises.length - 1 || !!preview} onPress={() => onMove(exercise.id, index + 1)} />
+        </View>
       </View>
-      {children(exercise, index)}
+      {preview?.target === index && <View pointerEvents="none" style={[styles.dropOutline, { borderColor: colors.accent }]} />}
     </View>)}
   </View>;
 }
+
+const styles = StyleSheet.create({
+  dropOutline: { ...StyleSheet.absoluteFill, borderWidth: 2, borderRadius: controlRadius },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 },
+  description: { flex: 1, gap: 2, paddingVertical: 16 },
+});
 
 function DragHandle({ label, disabled, onStart, onMove, onFinish }: {
   label: string; disabled: boolean; onStart(pageY: number): void; onMove(pageY: number): void; onFinish(commit: boolean): void;

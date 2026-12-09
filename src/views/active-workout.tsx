@@ -1,18 +1,21 @@
 import { Stack, useIsFocused, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
-import { useEffect } from 'react';
-import { Alert, View } from 'react-native';
-import type { ActiveWorkoutSession } from '../models/workout';
-import { useActiveWorkout, useEndWorkout, useWorkoutElapsedTime } from '../viewmodels/active-workout';
-import { WorkoutSetRows } from './workout-set-rows';
-import { Button, Card, Copy, FormError, LinkCard, Resource, RuledList, Screen } from './ui';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import { Alert, Animated, Easing, Keyboard, StyleSheet, View } from 'react-native';
+import type { ActiveWorkoutSession, SessionExercise } from '../models/workout';
+import { useActiveWorkout, useEndWorkout } from '../viewmodels/active-workout';
+import { useWorkouts } from '../viewmodels/workout-provider';
+import { CatalogExerciseImages } from './catalog-exercise-images';
+import { ExerciseTrace, ExerciseTraceLink } from './exercise-trace';
+import { WorkoutInstructions } from './workout-instructions';
+import { WorkoutSetRow } from './workout-set-rows';
+import { Button, Card, Copy, FormError, Resource, RuledList, Screen } from './ui';
+import { useReduceMotion } from './use-reduce-motion';
 import { WorkoutClock } from './workout-clock';
 
-function WorkoutTimer({ startedAt }: { startedAt: string }) {
-  const elapsed = useWorkoutElapsedTime(startedAt, useIsFocused());
-  return <View accessible accessibilityLabel={elapsed.label} style={{ alignSelf: 'center' }}>
-    <Copy kind="value">{elapsed.clock}</Copy>
-  </View>;
-}
+type SetSlide = {
+  direction: 1 | -1;
+  outgoing: Pick<ComponentProps<typeof WorkoutSetRow>, 'set' | 'exerciseSetCount' | 'row'>;
+};
 
 function WorkoutUnavailable() {
   const router = useRouter();
@@ -36,6 +39,7 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
   const router = useRouter();
   const focused = useIsFocused();
   const model = useEndWorkout(session.id);
+  const { logging } = useWorkouts();
   const retryingCompletion = model.retryAction === 'complete';
   const completionLabel = retryingCompletion ? 'Retry completion' : 'Complete workout';
   const endingOrFinished = model.ending || model.finished !== null;
@@ -60,19 +64,23 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
   }
 
   return <>
-    <Stack.Screen options={{ gestureEnabled: !model.ending, headerBackVisible: !model.ending }} />
-    <WorkoutTimer startedAt={session.startedAt} />
+    <Stack.Screen options={{
+      gestureEnabled: !model.ending, headerBackVisible: !model.ending,
+      headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
+    }} />
     <Copy kind="title">{session.title}</Copy>
-    <RuledList>
-      {session.exercises.map(exercise => (
-        <LinkCard key={exercise.id} title={exercise.name}
-          detail={`${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'}`}
+    <ExerciseTrace>
+      {session.exercises.map((exercise, index) => {
+        const recorded = exercise.sets.filter(set => logging.setRow(session.id, exercise.id, set).checked).length;
+        return <ExerciseTraceLink key={exercise.id} exercise={exercise}
+          connectAbove={index > 0} connectBelow={index < session.exercises.length - 1}
+          description={`${recorded} of ${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'} recorded`}
           disabled={endingOrFinished || retryingCompletion}
           onPress={() => router.push({
             pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId: exercise.id },
-          })} />
-      ))}
-    </RuledList>
+          })} />;
+      })}
+    </ExerciseTrace>
     <View style={{ alignSelf: 'flex-start' }}>
       <Button label="Templates" disabled={model.ending} onPress={() => router.dismissTo('/templates')} />
     </View>
@@ -93,20 +101,120 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
 
 export function ActiveExerciseScreen() {
   const { sessionId = '', exerciseId } = useLocalSearchParams<{ sessionId?: string; exerciseId?: string }>();
-  const focused = useIsFocused();
   const resource = useActiveWorkout(sessionId);
   return <Screen>
     <Resource {...resource}>{session => {
-      const exercise = session?.exercises.find(({ id }) => id === exerciseId);
-      if (!session || !exercise) return <WorkoutUnavailable />;
-      return <>
-        <Stack.Screen options={{
-          title: exercise.name,
-          headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
-        }} />
-        <Copy kind="title">{exercise.name}</Copy>
-        <WorkoutSetRows sessionId={session.id} exercise={exercise} />
-      </>;
+      const exercise = session?.exercises.find(item => item.id === exerciseId);
+      return session && exercise
+        ? <ActiveExercise key={exercise.id} session={session} exercise={exercise} />
+        : <WorkoutUnavailable />;
     }}</Resource>
   </Screen>;
 }
+
+function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; exercise: SessionExercise }) {
+  const router = useRouter();
+  const focused = useIsFocused();
+  const { logging } = useWorkouts();
+  const { sets } = exercise;
+  const rows = sets.map(set => logging.setRow(session.id, exercise.id, set));
+  const [{ position, slide }, setSelection] = useState<{ position: number; slide: SetSlide | null }>(() => {
+    const unrecorded = rows.findIndex(row => !row.checked);
+    return { position: unrecorded >= 0 ? unrecorded : Math.max(0, sets.length - 1), slide: null };
+  });
+  const reduceMotion = useReduceMotion();
+  const [panelWidth, setPanelWidth] = useState(0);
+  const [setOffset] = useState(() => new Animated.Value(0));
+  useLayoutEffect(() => {
+    if (!slide || reduceMotion) {
+      setOffset.setValue(0);
+      if (slide) setSelection(current => ({ ...current, slide: null }));
+      return;
+    }
+
+    setOffset.setValue(slide.direction * panelWidth);
+    const animation = Animated.timing(setOffset, {
+      toValue: 0, duration: 430, easing: Easing.inOut(Easing.cubic), useNativeDriver: true,
+    });
+    animation.start(({ finished }) => {
+      if (finished) setSelection(current => current.slide === slide ? { ...current, slide: null } : current);
+    });
+    return () => animation.stop();
+  }, [panelWidth, reduceMotion, setOffset, slide]);
+  const current = sets[position];
+  const row = rows[position];
+  const allChecked = rows.length > 0 && rows.every(item => item.checked);
+  const allRecorded = allChecked && rows.every(item => !item.pending && !item.error);
+  const hadUnrecordedSets = useRef(!allChecked);
+  const setControlsDisabled = logging.endingWorkout;
+  useEffect(() => {
+    if (!allChecked) hadUnrecordedSets.current = true;
+    if (!focused || !allRecorded || !hadUnrecordedSets.current) return;
+    hadUnrecordedSets.current = false;
+    router.dismissTo({ pathname: '/templates/active-workout', params: { sessionId: session.id } });
+  }, [allChecked, allRecorded, focused, router, session.id]);
+
+  function moveTo(next: number) {
+    if (!current || !row || setControlsDisabled || next === position || next < 0 || next >= sets.length) return;
+    void row.correct();
+    Keyboard.dismiss();
+    setSelection({ position: next, slide: !reduceMotion && panelWidth > 0 ? {
+      direction: next > position ? 1 : -1,
+      outgoing: { set: current, exerciseSetCount: sets.length, row },
+    } : null });
+  }
+
+  return <>
+    <Stack.Screen options={{
+      title: exercise.name,
+      headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
+    }} />
+    {current && row ? <>
+      <Copy kind="title">{exercise.name}</Copy>
+      <View accessibilityLiveRegion="polite">
+        <Copy kind="muted">Exercise set {position + 1} of {sets.length}</Copy>
+      </View>
+      {exercise.images ? <CatalogExerciseImages key={exercise.id}
+        images={exercise.images} name={exercise.name} maxImageSize={192} controls="carousel" /> : null}
+      <View testID="workout-set-viewport" style={styles.setViewport}
+        onLayout={({ nativeEvent }) => setPanelWidth(nativeEvent.layout.width)}>
+        <Animated.View style={{ transform: [{ translateX: setOffset }] }}>
+          <RuledList>
+            <WorkoutSetRow key={position} set={current} exerciseSetCount={sets.length} row={row}
+              disabled={setControlsDisabled}
+              onRecorded={() => {
+                if (!focused || allRecorded) return;
+                const nextUnrecorded = rows.findIndex((item, index) => index > position && !item.checked);
+                if (nextUnrecorded >= 0) moveTo(nextUnrecorded);
+              }} />
+          </RuledList>
+          {slide && !reduceMotion && <View pointerEvents="none" accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[styles.outgoingPanel, { transform: [{ translateX: -slide.direction * panelWidth }] }]}>
+            <RuledList>
+              <WorkoutSetRow {...slide.outgoing} disabled={setControlsDisabled} preview />
+            </RuledList>
+          </View>}
+        </Animated.View>
+      </View>
+      <View style={styles.navigation}>
+        <View style={styles.navigationButton}>
+          <Button label="Previous set" icon="chevron-back" disabled={setControlsDisabled || position === 0}
+            onPress={() => moveTo(position - 1)} />
+        </View>
+        <View style={styles.navigationButton}>
+          <Button label="Next set" icon="chevron-forward" disabled={setControlsDisabled || position === sets.length - 1}
+            onPress={() => moveTo(position + 1)} />
+        </View>
+      </View>
+      <WorkoutInstructions instructions={exercise.instructions} />
+    </> : <Copy>This exercise has no sets.</Copy>}
+  </>;
+}
+
+const styles = StyleSheet.create({
+  setViewport: { overflow: 'hidden' },
+  outgoingPanel: { position: 'absolute', top: 0, left: 0, right: 0 },
+  navigation: { flexDirection: 'row', gap: 8 },
+  navigationButton: { flex: 1 },
+});

@@ -1,24 +1,19 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 import type { TemplateSet } from '../models/workout';
 import { controlRadius } from '../theme/palette';
-import type { DraftSet } from '../viewmodels/template-editor';
+import type { DraftSet, TargetMode } from '../viewmodels/template-editor';
 import { useTheme } from '../viewmodels/theme';
-import { SetSheet, SetSheetRow } from './set-sheet';
+import { SetTraceRow } from './set-trace';
 import { targetPercentageLabel } from './target-percentage';
-import { Button, Copy, IconButton } from './ui';
+import { AddRow, Copy, IconButton } from './ui';
 
 interface SetEditor {
   readonly exerciseNumber: number;
   readonly disabled: boolean;
+  addSet(): void;
   changeSet(index: number, field: 'reps' | 'weight' | 'percentage', value: string): void;
-  changeMode(index: number, mode: 'fixed' | 'percentage'): void;
   removeSet(index: number): void;
 }
-
-const targetModes = [
-  { mode: 'fixed', label: 'Pounds' },
-  { mode: 'percentage', label: '% of maximum' },
-] as const;
 
 const setFields = {
   reps: { label: 'reps', placeholder: 'Reps', keyboard: 'number-pad' },
@@ -27,26 +22,29 @@ const setFields = {
 } as const;
 
 export function PlannedSetRows({ sets }: { sets: readonly TemplateSet[] }) {
-  return <SetSheet columns={['Reps', 'Weight (lb)']}>
-    {sets.map(set => {
+  return <View>
+    {sets.map((set, index) => {
       const percentage = targetPercentageLabel(set);
       const pounds = `${set.targetWeight} lb`;
       const target = percentage ? `${pounds} · ${percentage}` : pounds;
-      const displayedWeight = percentage ? target : String(set.targetWeight);
-      return <SetSheetRow key={set.setNumber} number={set.setNumber}
-        accessibilityLabel={`Set ${set.setNumber}: ${set.targetReps} reps × ${target}`}
-        values={[<Copy kind="value">{set.targetReps}</Copy>, <Copy kind="value">{displayedWeight}</Copy>]} />;
+      const summary = `${set.targetReps} reps × ${target}`;
+      return <SetTraceRow key={set.setNumber} number={set.setNumber}
+        connectAbove={index > 0} connectBelow={index < sets.length - 1}
+        accessibilityLabel={`Set ${set.setNumber}: ${summary}`}>
+        <Copy kind="value">{summary}</Copy>
+      </SetTraceRow>;
     })}
-  </SetSheet>;
+  </View>;
 }
 
-export function TemplateSetRows({ sets, editor }: {
+export function TemplateSetRows({ sets, targetMode, editor }: {
   sets: readonly (DraftSet & { calculatedPounds?: number })[];
+  targetMode: TargetMode | 'mixed';
   editor: SetEditor;
 }) {
   const { colors } = useTheme();
 
-  function valueCell(set: DraftSet, index: number, field: keyof typeof setFields) {
+  function setInput(set: DraftSet, index: number, field: keyof typeof setFields) {
     const { label, placeholder, keyboard } = setFields[field];
     return <TextInput
       accessibilityLabel={`Exercise ${editor.exerciseNumber} set ${index + 1} ${label}`}
@@ -61,26 +59,36 @@ export function TemplateSetRows({ sets, editor }: {
     />;
   }
 
-  return <SetSheet columns={['Reps', 'Target weight']} editable>
-    {sets.map((set, index) => {
-      const mode = set.targetMode ?? 'fixed';
-      return <SetSheetRow key={index} number={index + 1}
-        values={[valueCell(set, index, 'reps'), <View style={styles.target}>
-          {targetModes.map(option => <Button key={option.mode} label={option.label}
-            accessibilityLabel={`Exercise ${editor.exerciseNumber} set ${index + 1} ${option.label}`}
-            selected={mode === option.mode} variant={mode === option.mode ? 'primary' : 'secondary'}
-            disabled={editor.disabled} onPress={() => editor.changeMode(index, option.mode)} />)}
-          {valueCell(set, index, mode === 'percentage' ? 'percentage' : 'weight')}
-          {set.calculatedPounds !== undefined && <Copy kind="muted">{set.calculatedPounds} lb calculated</Copy>}
-        </View>]}
+  const weightLabel = targetMode === 'percentage' ? '% of max' : targetMode === 'fixed' ? 'Weight (lb)' : 'Mixed targets';
+  const addDisabled = editor.disabled || targetMode === 'mixed';
+  return <View>
+    {sets.map((set, index) => (
+      <SetTraceRow key={set.rowKey} number={index + 1}
+        connectAbove={index > 0} connectBelow={index < sets.length - 1}
         action={<IconButton label={`Remove exercise ${editor.exerciseNumber} set ${index + 1}`}
-          icon="close-outline" disabled={editor.disabled} onPress={() => editor.removeSet(index)} />} />;
-    })}
-  </SetSheet>;
+          icon="close-outline" disabled={editor.disabled} onPress={() => editor.removeSet(index)} />}>
+        <View style={styles.fields}>
+          <View style={styles.field}>
+            <Copy kind="label">Reps</Copy>
+            {setInput(set, index, 'reps')}
+          </View>
+          <View style={styles.field}>
+            <Copy kind="label">{weightLabel}</Copy>
+            {targetMode === 'mixed'
+              ? <Copy kind="value">{set.legacyMode === 'percentage' ? `${set.percentage}%` : `${set.weight} lb`}</Copy>
+              : setInput(set, index, targetMode === 'percentage' ? 'percentage' : 'weight')}
+            {set.calculatedPounds !== undefined && <Copy kind="muted">{set.calculatedPounds} lb calculated</Copy>}
+          </View>
+        </View>
+      </SetTraceRow>
+    ))}
+    <AddRow label="Add set" disabled={addDisabled} onPress={editor.addSet} />
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  target: { gap: 6 },
+  fields: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  field: { flexGrow: 1, flexShrink: 1, flexBasis: 112, gap: 4 },
   input: {
     minHeight: 44, paddingHorizontal: 8, paddingVertical: 4, borderWidth: 1,
     borderRadius: controlRadius, fontSize: 16, fontVariant: ['tabular-nums'],

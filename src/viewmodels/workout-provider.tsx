@@ -7,7 +7,7 @@ import type { TemplateSaveContext, WorkoutService } from '../services/workout-se
 interface WorkoutContextValue {
   drafts: Readonly<Record<string, TemplateDraft>>;
   setDraft(id: string, update: SetStateAction<TemplateDraft | null>): void;
-  nextPlacementId(): string;
+  nextDraftItemId(): number;
   service: WorkoutService;
   logging: ReturnType<typeof useWorkoutLogging>;
   templatesVersion: number;
@@ -23,8 +23,8 @@ export function WorkoutProvider({ service, children }: PropsWithChildren<{ servi
   const logging = useWorkoutLogging(service);
   const [draftRecords, setDraftRecords] = useState<Record<string, { content: TemplateDraft; context: TemplateSaveContext }>>({});
   const drafts = Object.fromEntries(Object.entries(draftRecords).map(([id, draft]) => [id, draft.content]));
-  const placementNumber = useRef(0);
-  const nextPlacementId = useCallback(() => `placement-${++placementNumber.current}`, []);
+  const draftItemNumber = useRef(0);
+  const nextDraftItemId = useCallback(() => ++draftItemNumber.current, []);
   const setDraft = useCallback((id: string, update: SetStateAction<TemplateDraft | null>) => {
     setDraftRecords((current) => {
       const draft = typeof update === 'function' ? update(current[id]?.content ?? null) : update;
@@ -56,7 +56,7 @@ export function WorkoutProvider({ service, children }: PropsWithChildren<{ servi
       : service.updateTemplate(id, content, draftRecords[id]?.context)), [mutate, service, draftRecords]);
   const deleteTemplate = useCallback((id: string) => mutate(() => service.deleteTemplate(id)), [mutate, service]);
   return (
-    <WorkoutContext.Provider value={{ drafts, setDraft, nextPlacementId, service, logging, templatesVersion, refreshTemplates, savingTemplate, saveTemplate, deleteTemplate }}>
+    <WorkoutContext.Provider value={{ drafts, setDraft, nextDraftItemId, service, logging, templatesVersion, refreshTemplates, savingTemplate, saveTemplate, deleteTemplate }}>
       {children}
     </WorkoutContext.Provider>
   );

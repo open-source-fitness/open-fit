@@ -1,28 +1,36 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect, useRef } from 'react';
 import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import type { SessionExercise, SessionSet } from '../models/workout';
+import type { SessionSet } from '../models/workout';
 import { controlRadius } from '../theme/palette';
 import { useTheme } from '../viewmodels/theme';
-import { useWorkouts } from '../viewmodels/workout-provider';
+import type { useWorkoutLogging } from '../viewmodels/workout-logging';
 import { workoutTargetLabel } from './target-percentage';
-import { Button, Copy, FormError, RuledList } from './ui';
+import { Button, Copy, FormError } from './ui';
 
 const actualFields = [
   { name: 'reps', label: 'Actual reps', keyboard: 'number-pad' },
   { name: 'weight', label: 'Actual weight (lb)', keyboard: 'decimal-pad' },
 ] as const;
 
-export function WorkoutSetRows({ sessionId, exercise }: { sessionId: string; exercise: SessionExercise }) {
-  return <RuledList>
-    {exercise.sets.map(set =>
-      <WorkoutSetRow key={set.setNumber} sessionId={sessionId} exerciseId={exercise.id} set={set} />)}
-  </RuledList>;
-}
-
-function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exerciseId: string; set: SessionSet }) {
+export function WorkoutSetRow({ set, exerciseSetCount, row, disabled, preview = false, onRecorded }: {
+  set: SessionSet;
+  exerciseSetCount: number;
+  row: ReturnType<ReturnType<typeof useWorkoutLogging>['setRow']>;
+  disabled: boolean;
+  preview?: boolean;
+  onRecorded?: () => void;
+}) {
   const { colors } = useTheme();
-  const { logging } = useWorkouts();
-  const row = logging.setRow(sessionId, exerciseId, set);
+  const advanceOnSave = useRef(false);
+  useEffect(() => {
+    if (advanceOnSave.current && row.checked && !row.pending && !row.error) {
+      advanceOnSave.current = false;
+      onRecorded?.();
+    }
+  }, [row.checked, row.pending, row.error, onRecorded]);
+  const editable = !disabled && row.editable;
+  const canToggle = !disabled && !preview && row.canToggle;
   const number = set.setNumber;
   const checkboxColors = {
     borderColor: row.checked ? colors.accent : colors.secondary,
@@ -31,12 +39,14 @@ function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exer
   const inputColors = {
     color: colors.text,
     borderColor: colors.secondary,
-    backgroundColor: row.editable ? colors.background : colors.surface,
+    backgroundColor: editable ? colors.background : colors.surface,
   };
 
   function toggleRecorded() {
     if (!row.checked) {
+      advanceOnSave.current = true;
       void row.record();
+      Keyboard.dismiss();
       return;
     }
     void row.clear();
@@ -45,13 +55,13 @@ function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exer
 
   return <View style={[styles.row, { borderBottomColor: colors.border }]}>
     <View style={styles.header}>
-      <Copy kind="heading">Set {number}</Copy>
+      <Copy kind="heading">Set {number} of {exerciseSetCount}</Copy>
       <Pressable
         accessibilityRole="checkbox"
         accessibilityLabel={`Record set ${number}`}
         accessibilityHint={row.checked ? 'Uncheck to clear actual weight and reps' : undefined}
-        accessibilityState={{ checked: row.checked, disabled: !row.canToggle, busy: row.pending }}
-        disabled={!row.canToggle}
+        accessibilityState={{ checked: row.checked, disabled: !canToggle, busy: row.pending }}
+        disabled={!canToggle}
         onPress={toggleRecorded}
         style={({ pressed }) => [styles.checkHitArea, { opacity: pressed ? 0.6 : 1 }]}>
         <View style={[styles.check, checkboxColors]}>
@@ -76,8 +86,8 @@ function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exer
               keyboardType={keyboard}
               returnKeyType="done"
               submitBehavior="blurAndSubmit"
-              editable={row.editable}
-              accessibilityState={{ disabled: !row.editable }}
+              editable={editable && !preview}
+              accessibilityState={{ disabled: !editable || preview }}
               style={[styles.input, inputColors]}
             />
           </View>
@@ -87,7 +97,7 @@ function WorkoutSetRow({ sessionId, exerciseId, set }: { sessionId: string; exer
     {row.attempted && <Copy kind="label">Attempted</Copy>}
     {row.pending && <Copy kind="muted">Saving set…</Copy>}
     <FormError message={row.error} />
-    {row.retry && <Button label="Retry" accessibilityLabel={`Retry set ${number}`} onPress={() => void row.retry?.()} />}
+    {row.retry && <Button label="Retry" accessibilityLabel={`Retry set ${number}`} disabled={disabled || preview} onPress={() => void row.retry?.()} />}
   </View>;
 }
 

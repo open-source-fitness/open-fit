@@ -37,7 +37,23 @@ maximum from the draft exercise editor commits it separately and returns to the
 same editor with its unsaved changes. Route tests cover opening from a saved
 template, retired placements sharing a maximum, and draft preservation.
 
+## Adding catalog exercises to a draft
+
+When opened from a template draft, the catalog shows a checkbox beside each row
+and a bottom action with the selected count. Checked items stay selected through
+searches, filters, and visits to exercise details. The bottom action appends the
+checked exercises in selection order and returns to the draft. Each gets its own
+placement and blank set. To add one exercise, check it and tap **Add 1 exercise**
+in the list. Exercise detail returns to the same selection when users go back.
+Leaving the catalog without adding clears the pending selection. The template
+draft is saved through its existing **Save** action.
+
 ## Implementation boundary
+
+Exercise list rows in the catalog, saved templates, active workouts, and
+History show a small thumbnail. Paired illustrations use the
+Start image. Template and workout rows resolve the image from their snapshot,
+and rows use a placeholder when an illustration is missing or fails to load.
 
 The original HTTP implementation is described below. See [#138 offline catalog
 verification](issue-138-offline-catalog.md) for the bundled source and image

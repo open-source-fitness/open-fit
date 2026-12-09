@@ -1,6 +1,7 @@
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import {
-  calculatePercentageTargetPounds, createTemplateExercise, isTargetPercentage, validateTemplate,
+  calculatePercentageTargetPounds, createTemplateExercise, deriveFixedTargetPercentage, isTargetPercentage, validateTemplate,
   type TemplateContent, type TemplateSetInput,
 } from '../models/workout';
 import type { CatalogExercise } from '../models/exercise';
@@ -9,12 +10,14 @@ import { useWorkouts } from './workout-provider';
 import { useResource, useTemplateViewModel } from './workouts';
 
 export interface DraftSet {
+  readonly rowKey: string;
   weight: string;
   reps: string;
-  targetMode?: 'fixed' | 'percentage';
+  legacyMode?: TargetMode;
   percentage?: string;
 }
 
+export type TargetMode = 'fixed' | 'percentage';
 type SetField = 'weight' | 'reps' | 'percentage';
 
 function readPercentage(value: string | undefined) {
@@ -26,25 +29,29 @@ export interface TemplateDraft {
   title: string;
   description: string;
   exercises: readonly (Omit<TemplateContent['exercises'][number], 'sets'> & {
+    readonly targetMode: TargetMode | 'mixed';
     readonly sets: readonly DraftSet[];
   })[];
 }
 
 function toDraft(template: TemplateContent): TemplateDraft {
-  return { ...template, exercises: template.exercises.map((exercise) => ({ ...exercise,
-    sets: exercise.sets.map((set) => ({
+  return { ...template, exercises: template.exercises.map((exercise) => {
+    const hasPercentage = exercise.sets.some(set => set.targetMode === 'percentage');
+    const hasFixed = exercise.sets.some(set => set.targetMode !== 'percentage');
+    const targetMode = hasPercentage ? (hasFixed ? 'mixed' : 'percentage') : 'fixed';
+    return { ...exercise, targetMode, sets: exercise.sets.map((set, index) => ({
+      rowKey: `saved-${index}`,
       weight: String(set.targetWeight), reps: String(set.targetReps),
-      ...(set.targetMode === 'percentage' ? {
-        targetMode: 'percentage' as const, percentage: String(set.targetPercentage),
-      } : {}),
-    })),
-  })) };
+      ...(targetMode === 'mixed' ? { legacyMode: set.targetMode ?? 'fixed' } : {}),
+      ...(set.targetMode === 'percentage' ? { percentage: String(set.targetPercentage) } : {}),
+    })) };
+  }) };
 }
 
-function toSetInput(set: DraftSet, index: number): TemplateSetInput {
+function toSetInput(set: DraftSet, index: number, mode: TargetMode): TemplateSetInput {
   const targetReps = set.reps.trim() === '' ? NaN : Number(set.reps);
   const planned = { setNumber: index + 1, targetReps };
-  if (set.targetMode === 'percentage') {
+  if (mode === 'percentage') {
     return { ...planned, targetMode: 'percentage', targetPercentage: readPercentage(set.percentage) };
   }
   const targetWeight = set.weight.trim() === '' ? NaN : Number(set.weight);
@@ -52,9 +59,32 @@ function toSetInput(set: DraftSet, index: number): TemplateSetInput {
 }
 
 function toContent(draft: TemplateDraft): TemplateContent<TemplateSetInput> {
-  return validateTemplate({ ...draft, exercises: draft.exercises.map((exercise) => ({ ...exercise,
-    sets: exercise.sets.map(toSetInput),
+  return validateTemplate({ ...draft, exercises: draft.exercises.map(({ targetMode, ...exercise }) => ({ ...exercise,
+    sets: exercise.sets.map((set, index) => toSetInput(set, index, targetMode === 'mixed' ? set.legacyMode ?? 'fixed' : targetMode)),
   })) });
+}
+
+function convertSetMode(set: DraftSet, previous: TargetMode, next: TargetMode, maximum: number | null): DraftSet {
+  const { legacyMode: _legacyMode, ...values } = set;
+  if (previous === next) return values;
+  if (next === 'fixed') {
+    const percentage = readPercentage(set.percentage);
+    const weight = maximum !== null && isTargetPercentage(percentage)
+      ? String(calculatePercentageTargetPounds(percentage, maximum)) : set.weight;
+    return { ...values, weight, percentage: undefined };
+  }
+  const weight = Number(set.weight);
+  const percentage = maximum !== null && Number.isFinite(weight) && weight > 0
+    ? deriveFixedTargetPercentage(weight, maximum) : undefined;
+  // Prefill only targets that round-trip to the same pounds.
+  const exact = maximum !== null && percentage !== undefined && isTargetPercentage(percentage)
+    && calculatePercentageTargetPounds(percentage, maximum) === weight;
+  return { ...values, percentage: exact ? String(percentage) : undefined };
+}
+
+function comparableDraft(draft: TemplateDraft) {
+  // Row keys keep inputs mounted during reflow and aren't part of the workout plan.
+  return JSON.stringify(draft, (name, value) => name === 'rowKey' ? undefined : value);
 }
 
 export function useTemplateEditorViewModel(id: string) {
@@ -130,24 +160,29 @@ export function useTemplateEditorViewModel(id: string) {
     finally { saving.current = false; }
   }
   const baseline = isNew ? { title: '', description: '', exercises: [] } : template ? toDraft(template) : null;
-  const dirty = !!draft && !!baseline && JSON.stringify(draft) !== JSON.stringify(baseline);
+  const dirty = !!draft && !!baseline && comparableDraft(draft) !== comparableDraft(baseline);
   return { ...resource, id, deleted, removeTemplate, createdId, error, dirty, targetConflict, reloadSavedTemplate,
     ...draftEditor, startEditing, cancelEditing, save };
 }
 
 // A catalog route can add only to a still-open draft identified by its owner route.
 export function useTemplateCatalogSelection(draftId: string | undefined) {
-  const { drafts, setDraft, nextPlacementId, savingTemplate } = useWorkouts();
+  const { drafts, setDraft, nextDraftItemId, savingTemplate } = useWorkouts();
+  const router = useRouter();
+  const submitted = useRef(false);
   const available = !!draftId && !!drafts[draftId] && !savingTemplate;
-  function add(exercise: CatalogExercise) {
-    if (!available || !draftId) return false;
-    const placementId = nextPlacementId();
-    setDraft(draftId, (draft) => {
-      if (!draft) return draft;
-      const placement = createTemplateExercise(placementId, exercise, []);
-      return { ...draft, exercises: [...draft.exercises, { ...placement, sets: [{ weight: '', reps: '' }] }] };
+  function add(exercises: readonly CatalogExercise[]) {
+    if (!available || !draftId || submitted.current || !exercises.length) return;
+    submitted.current = true;
+    const placements = exercises.map((exercise) => ({
+      ...createTemplateExercise(`placement-${nextDraftItemId()}`, exercise, []),
+      targetMode: 'fixed' as const,
+      sets: [{ rowKey: 'initial', weight: '', reps: '' }],
+    }));
+    setDraft(draftId, (draft) => draft && { ...draft, exercises: [...draft.exercises, ...placements] });
+    router.dismissTo(draftId === 'new' ? '/templates/new' : {
+      pathname: '/templates/[id]', params: { id: draftId },
     });
-    return true;
   }
   return { available, add };
 }
@@ -155,7 +190,7 @@ export function useTemplateCatalogSelection(draftId: string | undefined) {
 // These operations edit the shared draft without owning its lifetime or saving it.
 // The template overview remains mounted while an exercise screen is open.
 export function useTemplateDraftViewModel(id: string) {
-  const { drafts, setDraft: updateDraft, savingTemplate } = useWorkouts();
+  const { drafts, setDraft: updateDraft, nextDraftItemId, savingTemplate } = useWorkouts();
   const draft = drafts[id] ?? null;
   const setDraft = (update: SetStateAction<TemplateDraft | null>) => updateDraft(id, update);
   function edit(update: (value: TemplateDraft) => TemplateDraft) {
@@ -180,9 +215,10 @@ export function useTemplateDraftViewModel(id: string) {
     }));
   }
   function addSet(exerciseId: string) {
+    const rowKey = `added-${nextDraftItemId()}`;
     editExercise(exerciseId, (exercise) => ({
       ...exercise,
-      sets: [...exercise.sets, { ...(exercise.sets.at(-1) ?? { weight: '', reps: '' }) }],
+      sets: [...exercise.sets, { ...(exercise.sets.at(-1) ?? { weight: '', reps: '' }), rowKey }],
     }));
   }
   function removeSet(exerciseId: string, index: number) {
@@ -204,7 +240,7 @@ export function useTemplateDraftViewModel(id: string) {
       return { ...current, exercises };
     });
   }
-  return { draft, saving: savingTemplate, change, editSet, addSet, removeSet, removeExercise, moveExercise };
+  return { draft, saving: savingTemplate, change, editExercise, editSet, addSet, removeSet, removeExercise, moveExercise };
 }
 
 export function useTemplateExerciseEditorViewModel(draftId: string, exerciseId: string) {
@@ -218,28 +254,29 @@ export function useTemplateExerciseEditorViewModel(draftId: string, exerciseId: 
     return catalogId ? service.getExerciseMaximum(catalogId) : Promise.resolve(null);
   }, [service, catalogId, templatesVersion]), catalogId !== undefined);
   const pounds = maximum.state.status === 'ready' ? maximum.state.data : null;
+  const targetMode = exercise?.targetMode ?? 'fixed';
   const sets = exercise?.sets.map(set => {
     const percentage = readPercentage(set.percentage);
-    const calculatedPounds = set.targetMode === 'percentage' && pounds !== null && isTargetPercentage(percentage)
+    const calculatedPounds = (targetMode === 'percentage' || set.legacyMode === 'percentage')
+      && pounds !== null && isTargetPercentage(percentage)
       ? calculatePercentageTargetPounds(percentage, pounds) : undefined;
     return { ...set, calculatedPounds };
   }) ?? [];
   return {
     exercise,
     sets,
+    targetMode,
     maximum,
-    needsMaximum: maximum.state.status === 'ready' && pounds === null && sets.some(set => set.targetMode === 'percentage'),
+    needsMaximum: maximum.state.status === 'ready' && pounds === null
+      && (targetMode === 'percentage' || sets.some(set => set.legacyMode === 'percentage')),
     exerciseNumber: index + 1,
     saving: editor.saving,
     changeSet: (set: number, field: SetField, value: string) => editor.editSet(exerciseId, set, current => ({ ...current, [field]: value })),
-    changeMode(set: number, targetMode: 'fixed' | 'percentage') {
-      editor.editSet(exerciseId, set, current => {
-        if ((current.targetMode ?? 'fixed') === targetMode) return current;
-        const preview = sets[set]?.calculatedPounds;
-        return {
-          ...current, targetMode,
-          weight: targetMode === 'fixed' && preview !== undefined ? String(preview) : current.weight,
-        };
+    changeMode(next: TargetMode) {
+      editor.editExercise(exerciseId, current => current.targetMode === next ? current : {
+        ...current,
+        targetMode: next,
+        sets: current.sets.map(set => convertSetMode(set, current.targetMode === 'mixed' ? set.legacyMode ?? 'fixed' : current.targetMode, next, pounds)),
       });
     },
     addSet: () => editor.addSet(exerciseId),

@@ -1,4 +1,5 @@
 import { randomUUID as mockRandomUUID } from 'node:crypto';
+import { Alert } from 'react-native';
 import { renderLocalRouter, namedDisplayStore } from '../test-support/local-router';
 import { fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
@@ -20,14 +21,17 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   const app = await renderRouter({
     appDir: './app',
     overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} catalogService={catalogService} /> },
-  });
+  }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Unsaved title');
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');
-  await fireEvent.press(screen.getByRole('button', { name: 'Exercise 1 set 1 % of maximum' }));
+  await fireEvent.press(screen.getByRole('switch', { name: 'Percentage Based targets', checked: false }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 percentage'), '80');
+  await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 2 percentage'), '70');
+  await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 3 percentage'), '90');
+  expect(screen.queryByLabelText('Exercise 1 set 2 weight (lb)')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   expect(await screen.findByText('Record a maximum for Bench press in its set editor before saving.')).toBeVisible();
@@ -54,7 +58,7 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   await fireEvent.press(screen.getByRole('button', { name: 'Retry save' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Bench press' }));
   expect(await screen.findByLabelText('Set 1: 12 reps × 114 lb · 80% target')).toBeVisible();
-  expect(screen.getByLabelText(/Set 2:.*% of max/)).toBeVisible();
+  expect(screen.getByLabelText('Set 2: 8 reps × 99.8 lb · 70% target')).toBeVisible();
   expect(await sqlite.service().getTemplate(saved.id)).toMatchObject({
     title: 'Unsaved title',
     exercises: [{ sets: expect.arrayContaining([{ setNumber: 1, targetMode: 'percentage', targetReps: 12, targetWeight: 114, targetPercentage: 80 }]) }, expect.anything()],
@@ -63,8 +67,13 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   expect(await screen.findByText('114 lb calculated')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'Exercise 1 set 1 Pounds' }));
+  expect(screen.getByRole('switch', { name: 'Percentage Based targets', checked: true })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Add set' }));
+  expect(screen.getByLabelText('Exercise 1 set 4 percentage')).toHaveDisplayValue('90');
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 1 set 4' }));
+  await fireEvent.press(screen.getByRole('switch', { name: 'Percentage Based targets', checked: true }));
   expect(screen.getByLabelText('Exercise 1 set 1 weight (lb)')).toHaveDisplayValue('114');
+  expect(screen.getByLabelText('Exercise 1 set 2 weight (lb)')).toHaveDisplayValue('99.8');
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Bench press' }));
@@ -73,7 +82,7 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
 
 test('template overview opens a separate set editor and keeps edits in the shared draft until Save', async () => {
   const service = createSampleWorkoutService();
-  const app = await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> } });
+  const app = await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> } }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   expect(screen.queryByLabelText('Exercise 1 set 1 reps')).toBeNull();
@@ -83,13 +92,16 @@ test('template overview opens a separate set editor and keeps edits in the share
   expect(app.getPathname()).toBe('/templates/edit-exercise');
   expect(screen.queryByLabelText('Template title')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Reorder exercise 1' })).toBeNull();
-  expect(screen.getByText('Target weight')).toBeVisible();
+  expect(screen.getByRole('switch', { name: 'Percentage Based targets', checked: false })).toBeVisible();
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  await fireEvent.press(screen.getByRole('button', { name: 'About percentage based targets' }));
+  expect(alert).toHaveBeenCalledWith('Percentage Based targets', expect.stringContaining('75% of a 200 lb maximum is 150 lb'));
   expect(screen.getByLabelText('Exercise 1 set 1 reps')).toHaveProp('returnKeyType', 'done');
   expect(screen.getByLabelText('Exercise 1 set 1 weight (lb)')).toHaveProp('returnKeyType', 'done');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '0.5');
   await fireEvent.press(screen.getByRole('button', { name: 'Add set' }));
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByLabelText('Exercise 1 set 1 reps')).toHaveDisplayValue('12');
   await testRouter.back();
@@ -105,11 +117,13 @@ test('template overview opens a separate set editor and keeps edits in the share
 
 test('removing every set and returning keeps an incomplete draft, while Cancel restores the saved template', async () => {
   const service = createSampleWorkoutService();
-  await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> } });
+  await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> } }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 2' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 2 set 2' }));
+  const remainingReps = screen.getByLabelText('Exercise 2 set 2 reps');
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 2 set 1' }));
+  expect(screen.getByLabelText('Exercise 2 set 1 reps')).toBe(remainingReps);
   await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 2 set 1' }));
   expect(screen.getByText('0 sets')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
