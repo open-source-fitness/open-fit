@@ -1,0 +1,62 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9CFNHJVP7M1M9A6380N7ED6",
+  "session_id": "01a258e4-abf4-7e31-bff2-0d7820e1529b",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-09T04:06:00.605618Z",
+  "branch": "t3/basic-app-ui",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "__tests__/catalog-detail.test.tsx",
+    "__tests__/catalog-loading.test.tsx",
+    "__tests__/catalog-search.test.tsx",
+    "__tests__/navigation.test.tsx",
+    "__tests__/sqlite-template-creation.test.tsx",
+    "__tests__/template-builder.test.tsx",
+    "__tests__/template-exercise-detail.test.tsx",
+    "__tests__/template-exercise-editor.test.tsx",
+    "__tests__/template-navigation.test.tsx",
+    "app/(tabs)/_layout.tsx",
+    "app/(tabs)/workouts/_layout.tsx",
+    "app/index.tsx",
+    "jest.setup.js",
+    "src/views/workouts.tsx",
+    "test-support/local-router.tsx"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "a88c9685189b",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 14665,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 71808,
+    "output_tokens": 255,
+    "api_call_count": 3
+  },
+  "session_token_usage": {
+    "input_tokens": 14665,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 71808,
+    "output_tokens": 255,
+    "api_call_count": 3
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  }
+}

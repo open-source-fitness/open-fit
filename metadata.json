@@ -3,7 +3,7 @@
   "checkpoint_id": "01M9CFNHJVP7M1M9A6380N7ED6",
   "strategy": "manual-commit",
   "branch": "t3/basic-app-ui",
-  "checkpoints_count": 8,
+  "checkpoints_count": 9,
   "files_touched": [
     "__tests__/catalog-detail.test.tsx",
     "__tests__/catalog-loading.test.tsx",
@@ -37,14 +37,21 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 185343,
+    "input_tokens": 200008,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 12762496,
-    "output_tokens": 28249,
-    "api_call_count": 97
+    "cache_read_tokens": 12834304,
+    "output_tokens": 28504,
+    "api_call_count": 100
   },
   "redaction": {
     "replacements": 0,
