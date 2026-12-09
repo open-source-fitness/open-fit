@@ -55,16 +55,26 @@ export function TemplateExerciseEditorScreen() {
     <Screen>
       <Copy kind="title">{model.exercise.name}</Copy>
       <ExerciseSummary exercise={model.exercise} />
+      <Copy kind="heading">Target weight</Copy>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Button label="Pounds" selected={model.targetMode === 'fixed'}
+          variant={model.targetMode === 'fixed' ? 'primary' : 'secondary'} disabled={model.saving}
+          onPress={() => model.changeMode('fixed')} />
+        <Button label="% of maximum" selected={model.targetMode === 'percentage'}
+          variant={model.targetMode === 'percentage' ? 'primary' : 'secondary'} disabled={model.saving}
+          onPress={() => model.changeMode('percentage')} />
+      </View>
+      {model.targetMode === 'mixed' && <Copy>Choose one target type to edit weights or add sets.</Copy>}
       <View accessibilityLiveRegion="polite">
         <Copy kind="heading">{model.exercise.sets.length} {model.exercise.sets.length === 1 ? 'set' : 'sets'}</Copy>
       </View>
-      <TemplateSetRows sets={model.sets} editor={{
+      <TemplateSetRows sets={model.sets} targetMode={model.targetMode} editor={{
         exerciseNumber: model.exerciseNumber, disabled: model.saving,
-        changeSet: model.changeSet, changeMode: model.changeMode,
+        changeSet: model.changeSet,
         removeSet: (index) => changeSetCount(() => model.removeSet(index), true),
       }} />
       {!model.exercise.sets.length ? <Card><Copy>Add a set before saving the template.</Copy></Card> : null}
-      <Button label="Add set" disabled={model.saving} onPress={() => changeSetCount(model.addSet)} />
+      <Button label="Add set" disabled={model.saving || model.targetMode === 'mixed'} onPress={() => changeSetCount(model.addSet)} />
       {model.needsMaximum && <Copy>Record a maximum to calculate percentage-based targets.</Copy>}
       {model.maximum.state.status === 'error' &&
         <Button label="Retry maximum lookup" onPress={model.maximum.retry} />}

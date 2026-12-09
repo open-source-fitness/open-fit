@@ -1,24 +1,18 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 import type { TemplateSet } from '../models/workout';
 import { controlRadius } from '../theme/palette';
-import type { DraftSet } from '../viewmodels/template-editor';
+import type { DraftSet, TargetMode } from '../viewmodels/template-editor';
 import { useTheme } from '../viewmodels/theme';
 import { SetSheet, SetSheetRow } from './set-sheet';
 import { targetPercentageLabel } from './target-percentage';
-import { Button, Copy, IconButton } from './ui';
+import { Copy, IconButton } from './ui';
 
 interface SetEditor {
   readonly exerciseNumber: number;
   readonly disabled: boolean;
   changeSet(index: number, field: 'reps' | 'weight' | 'percentage', value: string): void;
-  changeMode(index: number, mode: 'fixed' | 'percentage'): void;
   removeSet(index: number): void;
 }
-
-const targetModes = [
-  { mode: 'fixed', label: 'Pounds' },
-  { mode: 'percentage', label: '% of maximum' },
-] as const;
 
 const setFields = {
   reps: { label: 'reps', placeholder: 'Reps', keyboard: 'number-pad' },
@@ -40,8 +34,9 @@ export function PlannedSetRows({ sets }: { sets: readonly TemplateSet[] }) {
   </SetSheet>;
 }
 
-export function TemplateSetRows({ sets, editor }: {
+export function TemplateSetRows({ sets, targetMode, editor }: {
   sets: readonly (DraftSet & { calculatedPounds?: number })[];
+  targetMode: TargetMode | 'mixed';
   editor: SetEditor;
 }) {
   const { colors } = useTheme();
@@ -61,16 +56,14 @@ export function TemplateSetRows({ sets, editor }: {
     />;
   }
 
-  return <SetSheet columns={['Reps', 'Target weight']} editable>
+  const weightColumn = targetMode === 'percentage' ? '% of max' : targetMode === 'fixed' ? 'Weight (lb)' : 'Mixed targets';
+  return <SetSheet columns={['Reps', weightColumn]} editable>
     {sets.map((set, index) => {
-      const mode = set.targetMode ?? 'fixed';
       return <SetSheetRow key={set.rowKey} number={index + 1}
         values={[valueCell(set, index, 'reps'), <View style={styles.target}>
-          {targetModes.map(option => <Button key={option.mode} label={option.label}
-            accessibilityLabel={`Exercise ${editor.exerciseNumber} set ${index + 1} ${option.label}`}
-            selected={mode === option.mode} variant={mode === option.mode ? 'primary' : 'secondary'}
-            disabled={editor.disabled} onPress={() => editor.changeMode(index, option.mode)} />)}
-          {valueCell(set, index, mode === 'percentage' ? 'percentage' : 'weight')}
+          {targetMode === 'mixed'
+            ? <Copy kind="value">{set.legacyMode === 'percentage' ? `${set.percentage}%` : `${set.weight} lb`}</Copy>
+            : valueCell(set, index, targetMode === 'percentage' ? 'percentage' : 'weight')}
           {set.calculatedPounds !== undefined && <Copy kind="muted">{set.calculatedPounds} lb calculated</Copy>}
         </View>]}
         action={<IconButton label={`Remove exercise ${editor.exerciseNumber} set ${index + 1}`}

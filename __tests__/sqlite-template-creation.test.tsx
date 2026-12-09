@@ -650,6 +650,30 @@ test('saves and reopens mixed targets using the current maximum instead of the d
   expect(await service().getTemplate(result.template.id)).toEqual(result.template);
 });
 
+test('keeps saved mixed targets until choosing one mode for the exercise', async () => {
+  const storage = service();
+  await storage.saveExerciseMaximum({ catalogId: retiredPress.catalogId, pounds: 201, operationId: 'initial' });
+  const saved = await storage.createTemplate(percentagePress(80));
+  await templates(storage);
+  await fireEvent.press(await screen.findByRole('button', { name: /^Mixed press/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
+  expect(screen.getByText('100.5 lb')).toBeVisible();
+  expect(screen.getByText('80%')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add set' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: '% of maximum' }));
+  expect(screen.getByLabelText('Exercise 1 set 1 percentage')).toHaveDisplayValue('50');
+  expect(screen.getByLabelText('Exercise 1 set 2 percentage')).toHaveDisplayValue('80');
+  expect(await storage.getTemplate(saved.id)).toEqual(saved);
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('button', { name: 'Edit Template' });
+  expect((await storage.getTemplate(saved.id))?.exercises[0].sets).toMatchObject([
+    { targetMode: 'percentage', targetPercentage: 50, targetWeight: 100.5 },
+    { targetMode: 'percentage', targetPercentage: 80, targetWeight: 160.8 },
+  ]);
+});
+
 test('identifies the missing maximum, leaves the template intact, and allows the same draft to retry', async () => {
   const storage = service();
   const original = await storage.createTemplate({ title: 'Original press', description: '', exercises: [retiredPress] });

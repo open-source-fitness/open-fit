@@ -26,8 +26,11 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Unsaved title');
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');
-  await fireEvent.press(screen.getByRole('button', { name: 'Exercise 1 set 1 % of maximum' }));
+  await fireEvent.press(screen.getByRole('button', { name: '% of maximum' }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 percentage'), '80');
+  await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 2 percentage'), '70');
+  await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 3 percentage'), '90');
+  expect(screen.queryByLabelText('Exercise 1 set 2 weight (lb)')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   expect(await screen.findByText('Record a maximum for Bench press in its set editor before saving.')).toBeVisible();
@@ -54,7 +57,7 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   await fireEvent.press(screen.getByRole('button', { name: 'Retry save' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Bench press' }));
   expect(await screen.findByLabelText('Set 1: 12 reps × 114 lb · 80% target')).toBeVisible();
-  expect(screen.getByLabelText(/Set 2:.*% of max/)).toBeVisible();
+  expect(screen.getByLabelText('Set 2: 8 reps × 99.8 lb · 70% target')).toBeVisible();
   expect(await sqlite.service().getTemplate(saved.id)).toMatchObject({
     title: 'Unsaved title',
     exercises: [{ sets: expect.arrayContaining([{ setNumber: 1, targetMode: 'percentage', targetReps: 12, targetWeight: 114, targetPercentage: 80 }]) }, expect.anything()],
@@ -63,8 +66,13 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   expect(await screen.findByText('114 lb calculated')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'Exercise 1 set 1 Pounds' }));
+  expect(screen.getByRole('button', { name: '% of maximum', selected: true })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Add set' }));
+  expect(screen.getByLabelText('Exercise 1 set 4 percentage')).toHaveDisplayValue('90');
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 1 set 4' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Pounds' }));
   expect(screen.getByLabelText('Exercise 1 set 1 weight (lb)')).toHaveDisplayValue('114');
+  expect(screen.getByLabelText('Exercise 1 set 2 weight (lb)')).toHaveDisplayValue('99.8');
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Bench press' }));
