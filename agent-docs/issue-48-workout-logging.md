@@ -65,13 +65,16 @@ This decision supersedes the earlier separate Finish and Stop actions. Continue
 to display existing Stopped sessions in history.
 ## One-set workout flow
 
-Starting or resuming a workout opens the first unrecorded set in workout order.
-If all sets are recorded, it opens the final set. An open workout keeps its
-current set when the user switches tabs or backgrounds the app.
+Starting or resuming a workout opens its exercise list in template order, with
+a recorded-set count for each exercise. Selecting a row opens that exercise at
+its first unrecorded set, or its final set when reviewing completed sets. An
+open exercise keeps its current set when the user switches tabs or backgrounds
+the app.
 
-Recording a set advances only after the write succeeds. Previous set and Next
-set move between sets and exercises without wrapping. The final set stays
-visible after recording so the user can review or complete the workout.
+Recording a set advances to the next unrecorded set in the same exercise after
+the write succeeds. Previous set and Next set stay within that exercise and
+disable at its boundaries. Recording all of its sets returns to the exercise
+list. Use **Complete workout** from the list to finish the session.
 
 Images and instructions come from the session exercise snapshot. Paired images
 use a swipe carousel with a position indicator and screen-reader adjustment

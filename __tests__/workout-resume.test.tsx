@@ -85,14 +85,14 @@ async function changeAppState(state: AppStateStatus) {
   await act(() => DeviceEventEmitter.emit('app-state-change', state));
 }
 
-test('foregrounding from History returns to the active set', async () => {
+test('foregrounding from Workouts returns to the active exercise list', async () => {
   const store = openStore();
   const session = await startWorkout(store);
   await changeAppState('active');
   const app = await launch(store);
   await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Next set' }));
-  await waitFor(() => expect(app.getPathname()).toBe('/templates/active-workout'));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Barbell row\./ }));
+  await waitFor(() => expect(app.getPathname()).toBe('/templates/active-exercise'));
   await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   expect(await screen.findByText('No workouts yet.')).toBeVisible();
 
@@ -101,7 +101,7 @@ test('foregrounding from History returns to the active set', async () => {
   expect(app.getPathname()).toBe('/workouts');
   await changeAppState('active');
 
-  expect(await screen.findByText('Barbell row')).toBeVisible();
+  expect(await screen.findByRole('button', { name: /^Barbell row\./ })).toBeVisible();
   expect(app.getPathname()).toBe('/templates/active-workout');
   expect(app.getSearchParams().sessionId).toBe(session.id);
 });
@@ -112,7 +112,7 @@ test('foregrounding during logging keeps the same exercise and refreshes its pin
   const app = await launch(store);
   await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
   expect(await screen.findByLabelText('Elapsed time, 0 hours, 1 minutes, 5 seconds')).toHaveTextContent(/01:05$/);
-  await fireEvent.press(await screen.findByRole('button', { name: 'Next set' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Barbell row\./ }));
   const clock = await screen.findByLabelText('Elapsed time, 0 hours, 1 minutes, 5 seconds');
   expect(clock).toHaveTextContent(/01:05$/);
   for (let ancestor = clock.parent; ancestor; ancestor = ancestor.parent) {
@@ -123,9 +123,8 @@ test('foregrounding during logging keeps the same exercise and refreshes its pin
   jest.setSystemTime(new Date('2026-11-30T13:03:17Z'));
   await changeAppState('active');
 
-  expect(app.getPathname()).toBe('/templates/active-workout');
-  expect(app.getSearchParams().sessionId).toBe(session.id);
-  expect(screen.getByText('Barbell row')).toBeVisible();
+  expect(app.getPathname()).toBe('/templates/active-exercise');
+  expect(app.getSearchParams()).toEqual({ sessionId: session.id, exerciseId: session.exercises[1].id });
   expect(screen.getByLabelText('Elapsed time, 1 hours, 3 minutes, 17 seconds')).toHaveTextContent(/1:03:17$/);
 });
 
@@ -133,7 +132,7 @@ test('a fresh launch offers Resume workout and reopens the session with its comm
   jest.setSystemTime(new Date('2026-11-30T12:25:42Z'));
   const store = openStore();
   const session = await startWorkout(store);
-  const exercise = session.exercises[0];
+  const exercise = session.exercises[1];
   const recorded = { actualWeight: 97.5, actualReps: 0 };
   expect(await store.saveSessionSet({
     ...recorded, sessionId: session.id, sessionExerciseId: exercise.id, setNumber: 1,
@@ -149,12 +148,10 @@ test('a fresh launch offers Resume workout and reopens the session with its comm
   expect(app.getPathname()).toBe('/home');
   await fireEvent.press(resume);
   expect(await screen.findByLabelText('Elapsed time, 0 hours, 25 minutes, 42 seconds')).toHaveTextContent(/25:42$/);
-  expect(await screen.findByText('Barbell row')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'Previous set' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Barbell row\./ }));
   expect(await screen.findByLabelText('Elapsed time, 0 hours, 25 minutes, 42 seconds')).toBeVisible();
-  expect(app.getPathname()).toBe('/templates/active-workout');
-  expect(app.getSearchParams().sessionId).toBe(session.id);
-  expect(screen.getByText('Bench press')).toBeVisible();
+  expect(app.getPathname()).toBe('/templates/active-exercise');
+  expect(app.getSearchParams()).toEqual({ sessionId: session.id, exerciseId: exercise.id });
   expect(screen.getByRole('checkbox', { name: 'Record set 1', checked: true })).toBeVisible();
   expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveDisplayValue('97.5');
   expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('0');
@@ -162,8 +159,8 @@ test('a fresh launch offers Resume workout and reopens the session with its comm
   expect(await reopened.getActiveSession()).toMatchObject({
     ok: true,
     session: { id: session.id, exercises: [
-      { id: exercise.id, sets: [{ ...recorded, version: 1 }] },
       { sets: [{ actualWeight: null, actualReps: null }] },
+      { id: exercise.id, sets: [{ ...recorded, version: 1 }] },
     ] },
   });
 });
