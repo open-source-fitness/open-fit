@@ -19,11 +19,17 @@ export class TemplateTargetConflictError extends Error {
   }
 }
 
+export class MissingExerciseMaximumError extends Error {
+  constructor(readonly catalogId: CatalogExerciseId) {
+    super(`Save an exercise maximum for ${catalogId} first.`);
+  }
+}
+
 export async function requireSavedTemplate(save: Promise<TemplateSaveResult>): Promise<WorkoutTemplate> {
   const result = await save;
   if (!result.ok) {
     if (result.code === 'target-conflict') throw new TemplateTargetConflictError();
-    throw new Error(`Save an exercise maximum for ${result.catalogId} first.`);
+    throw new MissingExerciseMaximumError(result.catalogId);
   }
   return result.template;
 }
@@ -37,9 +43,13 @@ export interface SaveExerciseMaximumInput {
 
 export interface RemoveExerciseMaximumInput {
   readonly catalogId: CatalogExerciseId;
-  // Generate once per intended removal and reuse on retry.
+  // Reuse the ID after confirmation and on retry.
   readonly operationId: string;
+  // Set after the user agrees to convert dependent percentage-based targets.
+  readonly confirmed?: boolean;
 }
+
+export type RemoveExerciseMaximumResult = { ok: true } | { ok: false; code: 'confirmation-required' };
 
 export interface StartSessionInput {
   readonly templateId: string;
@@ -109,13 +119,13 @@ export interface WorkoutService {
   listTemplates(): Promise<readonly WorkoutTemplate[]>;
   getTemplate(id: string): Promise<WorkoutTemplate | null>;
   deleteTemplate(id: string): Promise<void>;
-  createTemplate(content: TemplateContent, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
-  updateTemplate(id: string, content: TemplateContent, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
+  createTemplate(content: TemplateContent<TemplateSetInput>, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
+  updateTemplate(id: string, content: TemplateContent<TemplateSetInput>, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
   updateTemplateDetails(id: string, details: TemplateDetails, context?: TemplateSaveContext): Promise<WorkoutTemplate>;
   saveTemplate(input: TemplateSaveInput, context?: TemplateSaveContext): Promise<TemplateSaveResult>;
   getExerciseMaximum(catalogId: CatalogExerciseId): Promise<number | null>;
   saveExerciseMaximum(input: SaveExerciseMaximumInput): Promise<number>;
-  removeExerciseMaximum(input: RemoveExerciseMaximumInput): Promise<void>;
+  removeExerciseMaximum(input: RemoveExerciseMaximumInput): Promise<RemoveExerciseMaximumResult>;
   startSession(input: StartSessionInput): Promise<StartSessionResult>;
   getActiveSession(): Promise<GetActiveSessionResult>;
   discardSession(sessionId: string): Promise<DiscardSessionResult>;

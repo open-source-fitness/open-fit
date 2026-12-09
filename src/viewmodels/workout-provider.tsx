@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useRef, useState, type SetStateAction, type PropsWithChildren } from 'react';
-import type { TemplateContent, WorkoutTemplate } from '../models/workout';
+import type { TemplateContent, TemplateSetInput, WorkoutTemplate } from '../models/workout';
 import type { TemplateDraft } from './template-editor';
 import { useWorkoutLogging } from './workout-logging';
 import type { TemplateSaveContext, WorkoutService } from '../services/workout-service';
@@ -11,9 +11,10 @@ interface WorkoutContextValue {
   service: WorkoutService;
   logging: ReturnType<typeof useWorkoutLogging>;
   templatesVersion: number;
+  refreshTemplates(): void;
   savingTemplate: boolean;
   deleteTemplate(id: string): Promise<void>;
-  saveTemplate(id: string | null, details: TemplateContent): Promise<WorkoutTemplate>;
+  saveTemplate(id: string | null, content: TemplateContent<TemplateSetInput>): Promise<WorkoutTemplate>;
 }
 
 const WorkoutContext = createContext<WorkoutContextValue | null>(null);
@@ -34,6 +35,7 @@ export function WorkoutProvider({ service, children }: PropsWithChildren<{ servi
     });
   }, []);
   const [templatesVersion, setTemplatesVersion] = useState(0);
+  const refreshTemplates = useCallback(() => setTemplatesVersion((value) => value + 1), []);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const saving = useRef(false);
   const mutate = useCallback(async <T,>(operation: () => Promise<T>) => {
@@ -42,19 +44,19 @@ export function WorkoutProvider({ service, children }: PropsWithChildren<{ servi
     setSavingTemplate(true);
     try {
       const result = await operation();
-      setTemplatesVersion((value) => value + 1);
+      refreshTemplates();
       return result;
     } finally {
       saving.current = false;
       setSavingTemplate(false);
     }
-  }, []);
-  const saveTemplate = useCallback((id: string | null, content: TemplateContent) =>
+  }, [refreshTemplates]);
+  const saveTemplate = useCallback((id: string | null, content: TemplateContent<TemplateSetInput>) =>
     mutate(() => id === null ? service.createTemplate(content, draftRecords.new?.context)
       : service.updateTemplate(id, content, draftRecords[id]?.context)), [mutate, service, draftRecords]);
   const deleteTemplate = useCallback((id: string) => mutate(() => service.deleteTemplate(id)), [mutate, service]);
   return (
-    <WorkoutContext.Provider value={{ drafts, setDraft, nextPlacementId, service, logging, templatesVersion, savingTemplate, saveTemplate, deleteTemplate }}>
+    <WorkoutContext.Provider value={{ drafts, setDraft, nextPlacementId, service, logging, templatesVersion, refreshTemplates, savingTemplate, saveTemplate, deleteTemplate }}>
       {children}
     </WorkoutContext.Provider>
   );

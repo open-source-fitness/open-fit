@@ -317,6 +317,25 @@ test('rejects invalid performance, missing sessions, and unknown sets without ch
   expect(await service.getActiveSession()).toEqual(before);
 });
 
+test('captures fixed and percentage targets for a session independently of later maximum changes', async () => {
+  const { service } = openWorkoutStore();
+  await service.saveExerciseMaximum({ catalogId: squat.catalogId, pounds: 200, operationId: 'initial-maximum' });
+  const template = await service.createTemplate({
+    ...plan, exercises: [createTemplateExercise('working', squat, [
+      { setNumber: 1, targetWeight: 160, targetReps: 5 },
+      { setNumber: 2, targetWeight: 0, targetMode: 'percentage', targetPercentage: 80, targetReps: 5 },
+    ])],
+  });
+  const started = await service.startSession({ templateId: template.id, operationId: 'start-percentages' });
+  expect(started).toMatchObject({ ok: true, session: { exercises: [{ sets: [
+    { targetWeight: 160, targetPercentage: 80 },
+    { targetWeight: 160, targetPercentage: 80, targetMode: 'percentage' },
+  ] }] } });
+  await service.saveExerciseMaximum({ catalogId: squat.catalogId, pounds: 220, operationId: 'new-maximum' });
+  const reopened = openWorkoutStore().service;
+  expect(await reopened.getActiveSession()).toEqual(started);
+});
+
 test('starts from the saved template and reopens its independent ordered snapshot after template changes', async () => {
   const { service } = openWorkoutStore();
   const template = await service.createTemplate(plan);

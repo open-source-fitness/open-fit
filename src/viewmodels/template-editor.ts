@@ -1,14 +1,25 @@
-import { useEffect, useRef, useState, type SetStateAction } from 'react';
-import { createTemplateExercise, validateTemplate, type TemplateContent } from '../models/workout';
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
+import {
+  calculatePercentageTargetPounds, createTemplateExercise, isTargetPercentage, validateTemplate,
+  type TemplateContent, type TemplateSetInput,
+} from '../models/workout';
 import type { CatalogExercise } from '../models/exercise';
-import { TemplateTargetConflictError } from '../services/workout-service';
+import { MissingExerciseMaximumError, TemplateTargetConflictError } from '../services/workout-service';
 import { useWorkouts } from './workout-provider';
-import { useTemplateViewModel } from './workouts';
+import { useResource, useTemplateViewModel } from './workouts';
 
-interface DraftSet {
+export interface DraftSet {
   weight: string;
   reps: string;
-  percentageTarget?: { percentage: number; calculatedPounds: number };
+  targetMode?: 'fixed' | 'percentage';
+  percentage?: string;
+}
+
+type SetField = 'weight' | 'reps' | 'percentage';
+
+function readPercentage(value: string | undefined) {
+  const input = value?.trim() ?? '';
+  return /^\d+$/.test(input) ? Number(input) : NaN;
 }
 
 export interface TemplateDraft {
@@ -24,24 +35,25 @@ function toDraft(template: TemplateContent): TemplateDraft {
     sets: exercise.sets.map((set) => ({
       weight: String(set.targetWeight), reps: String(set.targetReps),
       ...(set.targetMode === 'percentage' ? {
-        percentageTarget: { percentage: set.targetPercentage, calculatedPounds: set.targetWeight },
+        targetMode: 'percentage' as const, percentage: String(set.targetPercentage),
       } : {}),
     })),
   })) };
 }
 
-function toContent(draft: TemplateDraft): TemplateContent {
+function toSetInput(set: DraftSet, index: number): TemplateSetInput {
+  const targetReps = set.reps.trim() === '' ? NaN : Number(set.reps);
+  const planned = { setNumber: index + 1, targetReps };
+  if (set.targetMode === 'percentage') {
+    return { ...planned, targetMode: 'percentage', targetPercentage: readPercentage(set.percentage) };
+  }
+  const targetWeight = set.weight.trim() === '' ? NaN : Number(set.weight);
+  return { ...planned, targetWeight };
+}
+
+function toContent(draft: TemplateDraft): TemplateContent<TemplateSetInput> {
   return validateTemplate({ ...draft, exercises: draft.exercises.map((exercise) => ({ ...exercise,
-    sets: exercise.sets.map((set, index) => {
-      const targetWeight = set.weight.trim() === '' ? NaN : Number(set.weight);
-      const targetReps = set.reps.trim() === '' ? NaN : Number(set.reps);
-      const planned = { setNumber: index + 1, targetWeight, targetReps };
-      const percentageTarget = set.percentageTarget;
-      // Changing the pounds in the fixed-weight editor explicitly sets a fixed target.
-      return percentageTarget && targetWeight === percentageTarget.calculatedPounds
-        ? { ...planned, targetMode: 'percentage' as const, targetPercentage: percentageTarget.percentage }
-        : planned;
-    }),
+    sets: exercise.sets.map(toSetInput),
   })) });
 }
 
@@ -82,7 +94,7 @@ export function useTemplateEditorViewModel(id: string) {
   }
   async function save() {
     if (!draft || saving.current || savingTemplate) return;
-    let content: TemplateContent;
+    let content: TemplateContent<TemplateSetInput>;
     try { content = toContent(draft); }
     catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Check your template.');
@@ -99,6 +111,9 @@ export function useTemplateEditorViewModel(id: string) {
       if (cause instanceof TemplateTargetConflictError) {
         setTargetConflict(true);
         setError(cause.message);
+      } else if (cause instanceof MissingExerciseMaximumError) {
+        const exercise = draft.exercises.find(item => item.catalogId === cause.catalogId);
+        setError(exercise ? `Record a maximum for ${exercise.name} in its set editor before saving.` : cause.message);
       } else {
         setError('Your changes couldn’t be saved. Please try again.');
       }
@@ -158,10 +173,10 @@ export function useTemplateDraftViewModel(id: string) {
       }),
     }));
   }
-  function changeSet(exerciseId: string, index: number, field: 'weight' | 'reps', value: string) {
+  function editSet(exerciseId: string, index: number, update: (set: DraftSet) => DraftSet) {
     editExercise(exerciseId, (exercise) => ({
       ...exercise,
-      sets: exercise.sets.map((set, position) => position === index ? { ...set, [field]: value } : set),
+      sets: exercise.sets.map((set, position) => position === index ? update(set) : set),
     }));
   }
   function addSet(exerciseId: string) {
@@ -189,18 +204,44 @@ export function useTemplateDraftViewModel(id: string) {
       return { ...current, exercises };
     });
   }
-  return { draft, saving: savingTemplate, change, changeSet, addSet, removeSet, removeExercise, moveExercise };
+  return { draft, saving: savingTemplate, change, editSet, addSet, removeSet, removeExercise, moveExercise };
 }
 
 export function useTemplateExerciseEditorViewModel(draftId: string, exerciseId: string) {
   const editor = useTemplateDraftViewModel(draftId);
   const index = editor.draft?.exercises.findIndex((exercise) => exercise.id === exerciseId) ?? -1;
   const exercise = index >= 0 ? editor.draft?.exercises[index] : undefined;
+  const { service, templatesVersion } = useWorkouts();
+  const catalogId = exercise?.catalogId;
+  const maximum = useResource(useCallback(() => {
+    // Maximum writes invalidate template targets through this same revision.
+    return catalogId ? service.getExerciseMaximum(catalogId) : Promise.resolve(null);
+  }, [service, catalogId, templatesVersion]), catalogId !== undefined);
+  const pounds = maximum.state.status === 'ready' ? maximum.state.data : null;
+  const sets = exercise?.sets.map(set => {
+    const percentage = readPercentage(set.percentage);
+    const calculatedPounds = set.targetMode === 'percentage' && pounds !== null && isTargetPercentage(percentage)
+      ? calculatePercentageTargetPounds(percentage, pounds) : undefined;
+    return { ...set, calculatedPounds };
+  }) ?? [];
   return {
     exercise,
+    sets,
+    maximum,
+    needsMaximum: maximum.state.status === 'ready' && pounds === null && sets.some(set => set.targetMode === 'percentage'),
     exerciseNumber: index + 1,
     saving: editor.saving,
-    changeSet: (set: number, field: 'weight' | 'reps', value: string) => editor.changeSet(exerciseId, set, field, value),
+    changeSet: (set: number, field: SetField, value: string) => editor.editSet(exerciseId, set, current => ({ ...current, [field]: value })),
+    changeMode(set: number, targetMode: 'fixed' | 'percentage') {
+      editor.editSet(exerciseId, set, current => {
+        if ((current.targetMode ?? 'fixed') === targetMode) return current;
+        const preview = sets[set]?.calculatedPounds;
+        return {
+          ...current, targetMode,
+          weight: targetMode === 'fixed' && preview !== undefined ? String(preview) : current.weight,
+        };
+      });
+    },
     addSet: () => editor.addSet(exerciseId),
     removeSet: (set: number) => editor.removeSet(exerciseId, set),
   };

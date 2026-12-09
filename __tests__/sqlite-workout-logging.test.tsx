@@ -196,8 +196,12 @@ test('logs independent sets while a write is pending, waits to complete, and reo
     if (input.setNumber === 1) await pending;
     return save(input);
   });
+  await storage.saveExerciseMaximum({ catalogId: 'repdb:bench', pounds: 100, operationId: 'bench-maximum' });
   const { app, template, openExercise } = await loggingRoute(storage);
-  expect(await screen.findByText('8 reps × 95 lb')).toBeVisible();
+  expect(await screen.findByText('8 reps × 95 lb · 95% of max')).toBeVisible();
+  expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveProp('submitBehavior', 'blurAndSubmit');
+  expect(screen.getByLabelText('Set 1 actual reps')).toHaveProp('returnKeyType', 'done');
+  await storage.saveExerciseMaximum({ catalogId: 'repdb:bench', pounds: 200, operationId: 'new-bench-maximum' });
   expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveDisplayValue('95');
   expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('8');
   await fireEvent.changeText(screen.getByLabelText('Set 1 actual weight (lb)'), '97.5');
@@ -234,6 +238,7 @@ test('logs independent sets while a write is pending, waits to complete, and reo
   await fireEvent.press(screen.getAllByRole('button', { name: /^Bench press,/ })[0]);
   expect(screen.getByText('Attempted')).toBeVisible();
   expect(screen.getByText('0 reps × 97.5 lb')).toBeVisible();
+  expect(screen.getByText('8 reps × 95 lb · 95% of max')).toBeVisible();
   expect(screen.getByText('Unrecorded')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(await screen.findByRole('button', { name: /^Logging plan/ })).toBeVisible();

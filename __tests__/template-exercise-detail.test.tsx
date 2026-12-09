@@ -2,6 +2,74 @@ import { renderLocalRouter, namedDisplayStore } from '../test-support/local-rout
 import { fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
 import { createSampleWorkoutService } from '../src/services/sample-workout-service';
+import { createExerciseCatalogService } from '../src/services/exercise-catalog-service';
+
+test('saved template exercise opens current catalog details and its maximum without browsing the catalog', async () => {
+  const service = {
+    ...createSampleWorkoutService(),
+    async getExerciseMaximum(catalogId: string) { return catalogId === 'repdb:bench-press' ? 140.5 : null; },
+  };
+  const catalog = createExerciseCatalogService(async () => ({
+    schema_version: 3, count: 1, exercises: [{
+      id: 'bench-press', name_en: 'Barbell bench press', equipment: 'barbell',
+      instructions_en: ['Press the bar upward.'],
+    }],
+  }));
+  const app = await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} catalogService={catalog} /> },
+  });
+  await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Bench press' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'View catalog exercise' }));
+  expect(app.getPathname()).toBe('/templates/catalog-exercise');
+  expect(await screen.findByText('Barbell bench press')).toBeVisible();
+  expect(screen.getByText('1. Press the bar upward.')).toBeVisible();
+  expect(await screen.findByText('140.5 lb')).toBeVisible();
+  await testRouter.back();
+  expect(await screen.findByLabelText('Set 1: 8 reps × 95 lb')).toBeVisible();
+});
+
+test('retired exercise placements show their saved details and share one maximum', async () => {
+  const service = {
+    ...createSampleWorkoutService(),
+    async getExerciseMaximum(catalogId: string) { return catalogId === 'repdb:retired-press' ? 125.25 : null; },
+  };
+  const [template] = await service.listTemplates();
+  const retired = {
+    ...template.exercises[0],
+    catalogId: 'repdb:retired-press' as const,
+    name: 'Retired press',
+    instructions: ['Use the tall rack.'],
+    images: { preferred: 'main' as const, main: 'https://example.org/retired-press.webp' },
+  };
+  await service.updateTemplate(template.id, {
+    ...template, exercises: [retired, { ...retired, id: 'second-press', name: 'Earlier press name' }],
+  });
+  const catalog = createExerciseCatalogService(async () => ({
+    schema_version: 3, count: 1, exercises: [{ id: 'press', name_en: 'Retired press', equipment: 'dumbbell' }],
+  }));
+  await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} catalogService={catalog} /> },
+  });
+  await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Retired press' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'View catalog exercise' }));
+  expect(await screen.findByRole('image', { name: 'Retired press — Illustration image' })).toHaveProp(
+    'source', [{ uri: 'https://example.org/retired-press.webp' }],
+  );
+  expect(screen.getByText('Equipment: Barbell')).toBeVisible();
+  expect(screen.getByText('1. Use the tall rack.')).toBeVisible();
+  expect(await screen.findByText('125.25 lb')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Edit maximum' })).toBeVisible();
+  await testRouter.back();
+  await testRouter.back();
+  await fireEvent.press(screen.getByRole('button', { name: 'Earlier press name' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'View catalog exercise' }));
+  expect(await screen.findByText('Earlier press name')).toBeVisible();
+  expect(await screen.findByText('125.25 lb')).toBeVisible();
+});
 
 test('saved template overview opens an exercise image and compact read-only sets from saved snapshots', async () => {
   const service = createSampleWorkoutService();

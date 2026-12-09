@@ -7,6 +7,7 @@ import { useTheme } from '../viewmodels/theme';
 import { sessionSummary, useSessionsViewModel, useSessionViewModel } from '../viewmodels/workouts';
 import { ExerciseSummary, exerciseSummaryText } from './exercise-summary';
 import { SetSheet, SetSheetRow } from './set-sheet';
+import { workoutTargetLabel } from './target-percentage';
 import { Card, Copy, LinkCard, Resource, RuledList, Screen } from './ui';
 
 export function WorkoutsScreen() {
@@ -98,7 +99,7 @@ function SessionExerciseCard({ exercise }: { exercise: SessionExercise }) {
 }
 
 function SessionSetRow({ set }: { set: SessionSet }) {
-  const target = `${set.targetReps} reps × ${set.targetWeight} lb`;
+  const target = workoutTargetLabel(set);
   const recorded = set.actualReps === null ? 'Unrecorded' : `${set.actualReps} reps × ${set.actualWeight} lb`;
   const attempted = set.actualReps === 0;
   return (
