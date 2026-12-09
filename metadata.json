@@ -1,0 +1,63 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9CFNHJVP7M1M9A6380N7ED6",
+  "strategy": "manual-commit",
+  "branch": "t3/basic-app-ui",
+  "checkpoints_count": 8,
+  "files_touched": [
+    "__tests__/catalog-detail.test.tsx",
+    "__tests__/catalog-loading.test.tsx",
+    "__tests__/catalog-search.test.tsx",
+    "__tests__/navigation.test.tsx",
+    "__tests__/sqlite-template-creation.test.tsx",
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "__tests__/template-builder.test.tsx",
+    "__tests__/template-exercise-detail.test.tsx",
+    "__tests__/template-exercise-editor.test.tsx",
+    "__tests__/template-navigation.test.tsx",
+    "__tests__/workout-resume.test.tsx",
+    "agent-docs/home-navigation.md",
+    "app/(tabs)/_layout.tsx",
+    "app/(tabs)/home/_layout.tsx",
+    "app/(tabs)/home/index.tsx",
+    "app/(tabs)/home/start-workout.tsx",
+    "app/(tabs)/workouts/_layout.tsx",
+    "app/index.tsx",
+    "jest.setup.js",
+    "src/viewmodels/active-workout.ts",
+    "src/views/home.tsx",
+    "src/views/templates.tsx",
+    "src/views/workouts.tsx",
+    "test-support/local-router.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 185343,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 12762496,
+    "output_tokens": 28249,
+    "api_call_count": 97
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
