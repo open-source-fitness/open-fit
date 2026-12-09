@@ -1,0 +1,97 @@
+Is Expo  capable of making a liquid class / navbar on iOS and a similarly positioned navbar in Samsung?
+
+---
+
+Yeah, let's go ahead and switch to native tabs. Another change we're going to do is revamp the tabs. So the template tab is going to pretty much stay the same. The workouts tab is going to be named history. Settings will stay the same, but the new landing page will be the home tab. The home tab is going to have recent activity. Which will show the last two to three workouts, and tapping on them takes you to the history tab and the entry for that workout. And then the main thing on the home page is going to be the start workout button, and that button will take you to a screen where you select a template to start a workout from, and that will be the new way to start a workout.
+
+---
+
+Some changes were made to the DB, so re-merge main into this worktree
+
+---
+
+In the template screen, let's have the edit template button replace the position of the start workout button. Actually, let's remove the start workout button and have edit template remain a secondary button and take up the length of the screen like start workout does currently.
+
+---
+
+Change that to a primary button.
+
+---
+
+Add a simple animation to the set editor for an exercise inside of a template draft that gives some sort of feedback or indication when a set is added or removed from an exercise.
+
+---
+
+The fade in is good for when a set is added, but when a set is removed, it's pretty choppy. See if you can make that a little smoother. Maybe add a fade out as well.
+
+---
+
+How does the Start Workout button on the home page behave if a user doesn't have any templates created?
+
+---
+
+Okay, the next change. Actually, before I make any more changes, commit the work that you've done so far.
+
+---
+
+Let's also change the user experience for adding exercises to a template. Right now, you have to add individuals, or you have to add individual exercises, and after adding an exercise, it pops you back to the main template editor. I want to support adding exercises in batches, so you can tap an exercise. And you can tap like a checkbox for an exercise and then click and add X number of exercises. There will be a button at the bottom that says add three exercises, add five exercises, so forth. That way, you can go, if you know the exercises you want, you can go through the catalog and then add them all at once. But you can still add them one at a time if you want to do that.
+
+---
+
+One bug that I found is that if I'm going through the list and I have a couple of exercises in my batch to add to the template, if I go to the details page for an exercise and click the add to template button there, that goes back to the template page and gets rid of the batch that you have saved. So, I think to avoid that, we'll just remove the add to template button from the catalog entry when in edit mode.
+
+---
+
+Ok, some changes to the template exercise editor now. Targets should be fixed-weight or percentage based for the entire exercise, not per set.
+
+---
+
+Looks good. Commit that and move to the next change: Switch the target type to be activated via a switch. Use the shadcn Switch component for this. The switch label should be "Percentage Based targets". Off is the default, which means fixed-weight targets. There should be a small ? in a circle icon next to the switch label that explains what percentage based targeting means.
+
+---
+
+looks great. commit that
+
+---
+
+Change the add set button in the exercise editor. Rather than a secondary button, make it the "bottom row" of the sets table, and give it a prominent + icon
+
+---
+
+Try centering it so I can see how it looks
+
+---
+
+Let's go with centering
+
+---
+
+Ok, now for a major overhaul of the workout sessions screens. When entering a workout, one set should be displayed at a time, not all of them. Display the one set, with the exercise catalog images. Use a shadcn carousel component instead of the buttons to move between images, if there are more than one. When an exercise is completed, auto-advance to the next set. However, add a next set and last set button (without wraparound navigation) so that users can correct accidental logs if needed. Included the exercise instruction as a shadcn collapsible component, with Instructions as the label.
+
+---
+
+That looks good, but there needs to be some more feedback when the sets change. Can you add a simple sliding animation for when the sets change?
+
+---
+
+That's a little too fast to be noticable. slow down the animation by about .5 sec
+
+---
+
+That's not looking quite right. It currently just looks like the left side of the text is jumping to the right a little bit. Is there a different type of animation you can implement? What I am thinking is more along the lines of the old set slides to the left and the new one slides into its place, so there may be a brief moment where part of both of them are on the screen
+
+---
+
+That looks great. Let's try taking 250ms off of the animation duration to see how it looks
+
+---
+
+looks great. commit these changes
+
+---
+
+One issue I've noticed: There is no workout list during a session, and the main screen goes immediately from one workout to the next. The ideal flow is this: I pick a workout from the workout list, which is populated by the template. The existing screen is used to move through the sets *of that exercise*. When all sets are completed, the user is popped back to the workout list
+
+---
+
+Looks good, commit that
