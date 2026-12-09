@@ -149,6 +149,28 @@ export function Button({
   );
 }
 
+export function AddRow({ label, onPress, disabled = false }: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [styles.addRow, {
+        backgroundColor: pressed ? colors.surfaceStrong : colors.surface,
+        borderColor: colors.border,
+        opacity: disabled ? 0.6 : 1,
+      }]}>
+      <View style={[styles.addRowIcon, { backgroundColor: colors.accent }]}>
+        <Ionicons name="add" color={colors.onAccent} size={24} accessible={false} />
+      </View>
+      <View style={styles.addRowLabel}><Copy kind="heading">{label}</Copy></View>
+    </Pressable>
+  );
+}
+
 export function IconButton({ label, icon, onPress, disabled = false }: {
   label: string;
   icon: ComponentProps<typeof Ionicons>['name'];
@@ -167,12 +189,14 @@ export function LinkCard({
   title,
   subtitle,
   detail,
+  leading,
   disabled = false,
   onPress,
 }: {
   title: string;
   subtitle?: string;
   detail?: string;
+  leading?: ReactNode;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -193,6 +217,7 @@ export function LinkCard({
         },
       ]}
     >
+      {leading}
       <View style={styles.linkText}>
         <Copy kind="heading">{title}</Copy>
         {subtitle ? <Copy kind="muted">{subtitle}</Copy> : null}
@@ -253,4 +278,10 @@ const styles = StyleSheet.create({
     minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
   },
   buttonText: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  addRow: {
+    minHeight: 48, paddingHorizontal: 8, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  addRowIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  addRowLabel: { flexShrink: 1 },
 });

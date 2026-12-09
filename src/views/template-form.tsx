@@ -3,7 +3,7 @@ import { Alert, TextInput, View } from 'react-native';
 import type { useTemplateEditorViewModel } from '../viewmodels/template-editor';
 import { controlRadius } from '../theme/palette';
 import { useTheme } from '../viewmodels/theme';
-import { Button, Card, Copy, FormError, IconButton } from './ui';
+import { AddRow, Button, Card, Copy, FormError, IconButton } from './ui';
 import { ReorderableExercises } from './reorderable-exercises';
 
 type Editor = ReturnType<typeof useTemplateEditorViewModel>;
@@ -44,7 +44,7 @@ export function TemplateForm({ model }: { model: Editor }) {
         <IconButton label={`Remove exercise ${index + 1}`} icon="trash-outline" disabled={model.saving} onPress={() => model.removeExercise(exercise.id)} />
       </View>
     )}</ReorderableExercises>
-    <Button label="Add exercise" disabled={model.saving} onPress={() => router.push({ pathname: '/templates/catalog', params: { draftId: model.id } })} />
+    <AddRow label="Add exercise" disabled={model.saving} onPress={() => router.push({ pathname: '/templates/catalog', params: { draftId: model.id } })} />
     <FormError message={model.error ?? ''} />
     {model.targetConflict && <Button label="Reload saved template" disabled={model.saving} onPress={() => {
       Alert.alert('Reload saved template?', 'Reloading discards the unsaved changes in this draft.', [

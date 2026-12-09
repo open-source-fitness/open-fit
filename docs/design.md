@@ -77,15 +77,15 @@ shows labeled sample data pending workout session persistence.
 | ViewModels | Manage loading, retry, navigation, and temporary template drafts through injected asynchronous services. |
 | Services | Read the bundled catalog, manage the display name and templates through SQLite, and supply sample workout history. |
 
-Templates have a saved overview listing exercise names and set counts. Each
-placement opens saved exercise detail with its preserved image (or an unavailable
-placeholder) and compact read-only set rows. Saved detail reads the template
-snapshot without loading the catalog. The complete draft editor manages name,
+The saved template overview shows exercise names, set counts, and planned targets.
+Each placement opens saved exercise detail with its preserved image (or an
+unavailable placeholder) and the same read-only set sheet. Saved detail reads
+the template snapshot without loading the catalog. The complete draft editor manages name,
 optional description, catalog exercise placements, and independent fixed-weight
 sets.
 Editing uses a template overview for name/description, exercise count, membership,
-and order, plus a separate screen for one placement’s sets and targets. Each set
-is one row: Set number, reps input, ×, weight input, and pounds. Back/Done from
+and order, plus a separate screen for one placement’s sets and targets. Each row
+has a set number, reps column, and weight column labeled in pounds. Back/Done from
 exercise editing returns to the overview without committing; both screens share
 one draft, and Save/Cancel on the overview applies to all changes. The overview's
 Sets button sits beside the exercise title and trash control. Saved targets and
@@ -109,11 +109,14 @@ actions and navigation. Delete requires confirmation naming the template and
 returns to the list on success. See the [confirmed #91 specification](../agent-docs/issue-91-template-crud.md)
 for target validation, lifecycle, and testing decisions.
 
-Workout history has independently collapsible exercise sections. Settings
-offers display-name editing and Light, Dark, and System appearance, defaulting
-to System. An injected storage interface persists the appearance preference.
-The app uses the [selected palette](https://colorhunt.co/palette/2c36393f4e4fa27b5cdcd7c9)
-with additional neutral colors for readability. Sample weights use pounds.
+Workout history has independently collapsible exercise sections that show
+target and recorded reps and weight side by side. Settings offers display-name
+editing and Light, Dark, and System appearance, defaulting to System. An injected
+storage interface persists the appearance preference. The native
+UI adopts the [training sheet prototype](../prototypes/training-sheet/index.html)
+from #135. Both themes use navy navigation, cool neutral ruled surfaces, and green
+for the primary action and active tab. Saira Condensed is bundled for display
+type. Sample weights use pounds.
 
 See [setup](./setup.md) for compatibility and device review instructions.
 

@@ -1,12 +1,11 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import type { TemplateSet } from '../models/workout';
 import { controlRadius } from '../theme/palette';
 import type { DraftSet, TargetMode } from '../viewmodels/template-editor';
 import { useTheme } from '../viewmodels/theme';
 import { SetSheet, SetSheetRow } from './set-sheet';
 import { targetPercentageLabel } from './target-percentage';
-import { Copy, IconButton } from './ui';
+import { AddRow, Copy, IconButton } from './ui';
 
 interface SetEditor {
   readonly exerciseNumber: number;
@@ -72,27 +71,11 @@ export function TemplateSetRows({ sets, targetMode, editor }: {
         action={<IconButton label={`Remove exercise ${editor.exerciseNumber} set ${index + 1}`}
           icon="close-outline" disabled={editor.disabled} onPress={() => editor.removeSet(index)} />} />;
     })}
-    <Pressable accessibilityRole="button" accessibilityLabel="Add set"
-      accessibilityState={{ disabled: addDisabled }} disabled={addDisabled} onPress={editor.addSet}
-      style={({ pressed }) => [styles.addRow, {
-        backgroundColor: pressed ? colors.surfaceStrong : colors.surface,
-        borderColor: colors.border,
-        opacity: addDisabled ? 0.6 : 1,
-      }]}>
-      <View style={[styles.addIcon, { backgroundColor: colors.accent }]}>
-        <Ionicons name="add" color={colors.onAccent} size={24} accessible={false} />
-      </View>
-      <Copy kind="heading">Add set</Copy>
-    </Pressable>
+    <AddRow label="Add set" disabled={addDisabled} onPress={editor.addSet} />
   </SetSheet>;
 }
 
 const styles = StyleSheet.create({
-  addRow: {
-    minHeight: 48, paddingHorizontal: 8, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-  },
-  addIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   target: { gap: 6 },
   input: {
     minHeight: 44, paddingHorizontal: 8, paddingVertical: 4, borderWidth: 1,

@@ -5,6 +5,7 @@ import type { ActiveWorkoutSession, SessionExercise } from '../models/workout';
 import { useActiveWorkout, useEndWorkout } from '../viewmodels/active-workout';
 import { useWorkouts } from '../viewmodels/workout-provider';
 import { CatalogExerciseImages } from './catalog-exercise-images';
+import { ExerciseThumbnail } from './exercise-thumbnail';
 import { WorkoutInstructions } from './workout-instructions';
 import { WorkoutSetRow } from './workout-set-rows';
 import { Button, Card, Copy, FormError, LinkCard, Resource, RuledList, Screen } from './ui';
@@ -72,6 +73,7 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
       {session.exercises.map(exercise => {
         const recorded = exercise.sets.filter(set => logging.setRow(session.id, exercise.id, set).checked).length;
         return <LinkCard key={exercise.id} title={exercise.name}
+          leading={<ExerciseThumbnail images={exercise.images} />}
           detail={`${recorded} of ${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'} recorded`}
           disabled={endingOrFinished || retryingCompletion}
           onPress={() => router.push({

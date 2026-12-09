@@ -50,6 +50,11 @@ draft is saved through its existing **Save** action.
 
 ## Implementation boundary
 
+Exercise list rows in the catalog, saved templates, active workouts, and
+History show a small thumbnail. Paired illustrations use the
+Start image. Template and workout rows resolve the image from their snapshot,
+and rows use a placeholder when an illustration is missing or fails to load.
+
 The original HTTP implementation is described below. See [#138 offline catalog
 verification](issue-138-offline-catalog.md) for the bundled source and image
 resolution used by current builds.

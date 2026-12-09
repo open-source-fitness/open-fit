@@ -37,6 +37,9 @@ test('starts a SQLite workout from Home and reopens its result from Recent Activ
   expect(await screen.findByRole('button', { name: /^Bench press.*0 of 1 set recorded/ })).toBeVisible();
   expect(app.getPathname()).toBe('/templates/active-workout');
   expect(screen.queryByRole('checkbox')).toBeNull();
+  const thumbnailOptions = { includeHiddenElements: true };
+  const startSource = [{ uri: 'https://example.org/start.webp' }];
+  expect(screen.getByTestId('exercise-thumbnail', thumbnailOptions)).toHaveProp('source', startSource);
   await fireEvent.press(screen.getByRole('button', { name: /^Bench press\./ }));
   expect(await storage.getActiveSession()).toMatchObject({ ok: true, session: { title: 'Home plan', status: 'active' } });
   expect(screen.getByRole('button', { name: 'Previous set' })).toBeDisabled();
@@ -71,6 +74,11 @@ test('starts a SQLite workout from Home and reopens its result from Recent Activ
   await fireEvent.press(screen.getByRole('button', { name: /^Home, tab/ }));
   await fireEvent.press(await screen.findByRole('button', { name: /^Home plan.*Completed/ }));
   expect(app.getPathname()).toBe(`/workouts/${completed.id}`);
+  const thumbnail = await screen.findByTestId('exercise-thumbnail', thumbnailOptions);
+  expect(thumbnail).toHaveProp('source', startSource);
+  await fireEvent(thumbnail, 'error', { nativeEvent: { error: 'Image unavailable' } });
+  expect(screen.queryByTestId('exercise-thumbnail', thumbnailOptions)).toBeNull();
+  expect(screen.getByRole('button', { name: /^Bench press,/ })).toBeVisible();
 });
 
 test('history retries failed reads and shows only recorded sets with their original numbering', async () => {

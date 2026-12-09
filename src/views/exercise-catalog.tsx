@@ -11,6 +11,7 @@ import { useTemplateCatalogSelection } from '../viewmodels/template-editor';
 import { useTheme } from '../viewmodels/theme';
 import { Button, Card, Copy } from './ui';
 import { CatalogExerciseFacts, catalogExerciseFacts } from './catalog-exercise-facts';
+import { ExerciseThumbnail } from './exercise-thumbnail';
 
 export function ExerciseCatalogScreen() {
   const { state, query, setQuery, groups, selectedGroup, setSelectedGroup, selectExercise } = useExerciseCatalogViewModel();
@@ -65,6 +66,7 @@ export function ExerciseCatalogScreen() {
                     selectExercise(item);
                     router.push({ pathname: '/templates/catalog-exercise', params: { catalogId: exercise.catalogId } });
                   }}>
+                  <ExerciseThumbnail images={exercise.images} />
                   <View style={styles.itemContent}>
                     <Copy kind="heading">{exercise.name}</Copy>
                     <CatalogExerciseFacts item={item} />

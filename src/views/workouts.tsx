@@ -6,6 +6,7 @@ import type { SessionExercise, SessionSet, WorkoutSession } from '../models/work
 import { useTheme } from '../viewmodels/theme';
 import { sessionSummary, useSessionsViewModel, useSessionViewModel } from '../viewmodels/workouts';
 import { exerciseEquipmentText } from './exercise-summary';
+import { ExerciseThumbnail } from './exercise-thumbnail';
 import { SetSheet, SetSheetRow } from './set-sheet';
 import { workoutTargetLabel } from './target-percentage';
 import { Card, Copy, LinkCard, Resource, RuledList, Screen } from './ui';
@@ -99,6 +100,7 @@ function SessionExerciseCard({ exercise, sets }: { exercise: SessionExercise; se
         onPress={() => setExpanded((value) => !value)}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}
       >
+        <ExerciseThumbnail images={exercise.images} />
         <View style={{ flex: 1, gap: 6 }}>
           <Copy kind="heading">{exercise.name}</Copy>
           <Copy kind="muted">{count}</Copy>
