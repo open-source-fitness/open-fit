@@ -1,11 +1,11 @@
 import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Alert, LayoutAnimation, StyleSheet, View } from 'react-native';
+import { Alert, LayoutAnimation, StyleSheet, View } from 'react-native';
 import { useTemplateExerciseEditorViewModel } from '../viewmodels/template-editor';
 import { TemplateSetRows } from './template-set-rows';
 import { ExerciseSummary } from './exercise-summary';
 import { Switch } from './switch';
 import { Button, Card, Copy, IconButton, Screen } from './ui';
+import { useReduceMotion } from './use-reduce-motion';
 
 const percentageTargetsLabel = 'Percentage Based targets';
 
@@ -13,21 +13,7 @@ export function TemplateExerciseEditorScreen() {
   const { draftId = '', exerciseId = '' } = useLocalSearchParams<{ draftId?: string; exerciseId?: string }>();
   const model = useTemplateExerciseEditorViewModel(draftId, exerciseId);
   const router = useRouter();
-  const [reduceMotion, setReduceMotion] = useState(true);
-  useEffect(() => {
-    let awaitingInitialPreference = true;
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
-      awaitingInitialPreference = false;
-      setReduceMotion(enabled);
-    });
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (awaitingInitialPreference) setReduceMotion(enabled);
-    }, () => {});
-    return () => {
-      awaitingInitialPreference = false;
-      subscription.remove();
-    };
-  }, []);
+  const reduceMotion = useReduceMotion();
   usePreventRemove(model.saving, () => {});
 
   function changeSetCount(change: () => void, removing = false) {

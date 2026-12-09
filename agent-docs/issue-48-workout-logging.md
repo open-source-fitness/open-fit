@@ -63,3 +63,16 @@ storage and the existing workout history screens read its finalized sessions.
 
 This decision supersedes the earlier separate Finish and Stop actions. Continue
 to display existing Stopped sessions in history.
+## One-set workout flow
+
+Starting or resuming a workout opens the first unrecorded set in workout order.
+If all sets are recorded, it opens the final set. An open workout keeps its
+current set when the user switches tabs or backgrounds the app.
+
+Recording a set advances only after the write succeeds. Previous set and Next
+set move between sets and exercises without wrapping. The final set stays
+visible after recording so the user can review or complete the workout.
+
+Images and instructions come from the session exercise snapshot. Paired images
+use a swipe carousel with a position indicator and screen-reader adjustment
+actions. Instructions are collapsed by default for each exercise.
