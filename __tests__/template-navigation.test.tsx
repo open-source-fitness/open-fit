@@ -33,7 +33,7 @@ test('drafts survive tab changes and Back requires an explicit discard choice', 
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'My draft');
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByDisplayValue('My draft')).toBeVisible();
   await testRouter.back();
@@ -84,7 +84,7 @@ test('saving locks fields and all navigation, then a failed save restores the dr
   const app = await renderRouter({
     appDir: './app',
     overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> },
-  });
+  }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Retry this title');
@@ -93,7 +93,7 @@ test('saving locks fields and all navigation, then a failed save restores the dr
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
   expect(screen.getByLabelText('Template title')).toBeDisabled();
   expect(screen.getByLabelText('Template description')).toBeDisabled();
-  const workouts = screen.getByRole('button', { name: /^Workouts, tab/ });
+  const workouts = screen.getByRole('button', { name: /^History, tab/ });
   expect(workouts).toBeDisabled();
   await fireEvent.press(workouts);
   await testRouter.back();
@@ -104,7 +104,7 @@ test('saving locks fields and all navigation, then a failed save restores the dr
   await act(async () => rejectSave(new Error('Offline')));
   expect(await screen.findByText('Your changes couldn’t be saved. Please try again.')).toBeVisible();
   expect(screen.getByDisplayValue('Retry this title')).toBeVisible();
-  expect(screen.getByRole('button', { name: /^Workouts, tab/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /^History, tab/ })).toBeEnabled();
   expect(screen.getByLabelText('Template title')).toBeEnabled();
   await fireEvent.press(screen.getByRole('button', { name: 'Retry save' }));
   expect(await screen.findByText('Retry this title')).toBeVisible();

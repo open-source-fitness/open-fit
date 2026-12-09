@@ -16,24 +16,27 @@ export function useActiveWorkout(sessionId?: string) {
   }, [service, sessionId]), sessionId !== undefined || focused);
 }
 
-export function useStartWorkout(templateId: string) {
+export function useStartWorkout() {
   const { service } = useWorkouts();
-  const operationId = useRef<string | null>(null);
+  const request = useRef<{ templateId: string; operationId: string } | null>(null);
   const pending = useRef(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   const [canRetry, setCanRetry] = useState(false);
 
-  async function start() {
+  async function start(templateId: string) {
     if (pending.current) return null;
     pending.current = true;
     setStarting(true);
     setError('');
     try {
-      const result = await service.startSession({ templateId, operationId: operationId.current ??= randomUUID() });
+      if (request.current?.templateId !== templateId) {
+        request.current = { templateId, operationId: randomUUID() };
+      }
+      const result = await service.startSession(request.current);
       const retry = !result.ok && result.code === 'storage-failure';
       setCanRetry(retry);
-      if (!retry) operationId.current = null;
+      if (!retry) request.current = null;
       if (result.ok) return result.session.id;
       setError(result.code === 'active-session-conflict'
         ? 'End your current workout before starting another. Resume it from Templates.'

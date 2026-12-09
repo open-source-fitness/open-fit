@@ -262,7 +262,7 @@ test('detail survives tab changes and selecting another exercise starts its own 
   const { loadPayload } = await openCatalog([bench, { ...bench, id: 'other', name_en: 'Incline press' }]);
   await fireEvent.press(screen.getByRole('button', { name: /^View Bench press(?:\.|$)/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Next image' }));
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByText('Peak · 2 of 2')).toBeVisible();
   await testRouter.back('/templates/catalog');

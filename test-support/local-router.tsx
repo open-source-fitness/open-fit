@@ -12,5 +12,5 @@ export function renderLocalRouter(options?: Parameters<typeof renderRouter>[1]) 
   return renderRouter({
     appDir: './app',
     overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={createSampleWorkoutService} /> },
-  }, options);
+  }, { initialUrl: '/templates', ...options });
 }

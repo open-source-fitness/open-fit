@@ -20,7 +20,7 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   const app = await renderRouter({
     appDir: './app',
     overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} catalogService={catalogService} /> },
-  });
+  }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Unsaved title');
@@ -73,7 +73,7 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
 
 test('template overview opens a separate set editor and keeps edits in the shared draft until Save', async () => {
   const service = createSampleWorkoutService();
-  const app = await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> } });
+  const app = await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> } }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   expect(screen.queryByLabelText('Exercise 1 set 1 reps')).toBeNull();
@@ -89,7 +89,7 @@ test('template overview opens a separate set editor and keeps edits in the share
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '0.5');
   await fireEvent.press(screen.getByRole('button', { name: 'Add set' }));
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByLabelText('Exercise 1 set 1 reps')).toHaveDisplayValue('12');
   await testRouter.back();
@@ -105,7 +105,7 @@ test('template overview opens a separate set editor and keeps edits in the share
 
 test('removing every set and returning keeps an incomplete draft, while Cancel restores the saved template', async () => {
   const service = createSampleWorkoutService();
-  await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> } });
+  await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> } }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 2' }));

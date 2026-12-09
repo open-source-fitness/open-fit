@@ -3,5 +3,5 @@ import { useDisplayName } from '../src/viewmodels/display-name';
 
 export default function Index() {
   const { displayName } = useDisplayName();
-  return <Redirect href={displayName === null ? '/onboarding' : '/templates'} />;
+  return <Redirect href={displayName === null ? '/onboarding' : '/home'} />;
 }

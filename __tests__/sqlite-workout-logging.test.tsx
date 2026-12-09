@@ -14,6 +14,36 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => mockRandomUUID() }));
 
 const { closeConnections, openDatabase, service } = setupSqliteRouteHarness();
 
+test('starts a SQLite workout from Home and reopens its result from Recent Activity', async () => {
+  const storage = service();
+  await storage.createTemplate({
+    title: 'Home plan', description: '', exercises: [{
+      id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
+      equipment: { kind: 'required', name: 'Barbell' },
+      sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }],
+    }],
+  });
+  const app = await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
+  });
+  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  expect(app.getPathname()).toBe('/home/start-workout');
+  await fireEvent.press(await screen.findByRole('button', { name: /^Home plan/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Bench press. 1 set' }));
+  expect(app.getPathname()).toBe('/templates/active-exercise');
+  expect(await storage.getActiveSession()).toMatchObject({ ok: true, session: { title: 'Home plan', status: 'active' } });
+  await fireEvent.press(await screen.findByRole('checkbox', { name: 'Record set 1' }));
+  await screen.findByRole('checkbox', { name: 'Record set 1', checked: true });
+  await testRouter.back();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Complete workout' }));
+  await screen.findByText(/Completed.*min/);
+  const [completed] = await storage.listSessions();
+  await fireEvent.press(screen.getByRole('button', { name: /^Home, tab/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Home plan.*Completed/ }));
+  expect(app.getPathname()).toBe(`/workouts/${completed.id}`);
+});
+
 test('history routes retry failed reads and show reopened sessions with independently expandable set results', async () => {
   let now = '2026-11-28T15:00:00.000Z';
   const storage = createSqliteWorkoutService(
@@ -86,7 +116,7 @@ test('history routes retry failed reads and show reopened sessions with independ
   await testRouter.back('/workouts');
   await fireEvent.press(screen.getByRole('button', { name: /^Settings, tab/ }));
   expect(await reopened.finalizeSession({ sessionId: active.id, outcome: 'stopped' })).toMatchObject({ ok: true });
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   expect(await screen.findByRole('button', { name: /Active training.*Stopped/ })).toBeVisible();
 });
 
@@ -115,9 +145,9 @@ test('starts, browses, resumes, and discards an empty workout, retrying lost res
   });
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 
-  await fireEvent.press(await screen.findByRole('button', { name: /^Training plan/ }));
-  loseResponse = true;
   await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  loseResponse = true;
+  await fireEvent.press(await screen.findByRole('button', { name: /^Training plan/ }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Retry start' }));
   const benchRow = await screen.findByRole('button', { name: 'Bench press. 1 set' });
   const row = screen.getByRole('button', { name: 'Barbell row. 2 sets' });
@@ -130,10 +160,7 @@ test('starts, browses, resumes, and discards an empty workout, retrying lost res
 
   const resume = await screen.findByRole('button', { name: 'Resume workout' });
   expect(resume).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: /^Another plan/ }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/End your current workout before starting another\./);
-  await act(() => testRouter.back());
+  await fireEvent.press(screen.getByRole('button', { name: /^Home, tab/ }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
 
   const complete = () => fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
@@ -151,11 +178,11 @@ test('starts, browses, resumes, and discards an empty workout, retrying lost res
   await fireEvent.press(retry);
   await screen.findByRole('button', { name: /^Training plan/ });
   expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   expect(await screen.findByText('No workouts yet.')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
-  await fireEvent.press(await screen.findByRole('button', { name: /^Another plan/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Home, tab/ }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Another plan/ }));
   expect(await screen.findByRole('button', { name: 'Complete workout' })).toBeVisible();
 });
 
@@ -176,8 +203,8 @@ async function loggingRoute(storage = service()) {
     appDir: './app',
     overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
   });
-  await fireEvent.press(await screen.findByRole('button', { name: /^Logging plan/ }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Logging plan/ }));
   await screen.findByRole('button', { name: 'Complete workout' });
   const openExercise = (index = 0) => fireEvent.press(screen.getAllByRole('button', { name: 'Bench press. 3 sets' })[index]);
   await openExercise();

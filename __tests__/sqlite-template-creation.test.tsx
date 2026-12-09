@@ -42,7 +42,7 @@ test('requires a local name, then saves and reopens a template with the bundled 
   await fireEvent.press(screen.getByRole('button', { name: 'Got it' }));
   expect(screen.queryByText(notice)).toBeNull();
   const name = await screen.findByLabelText('Display name');
-  expect(screen.queryByRole('button', { name: /^Workouts, tab/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^History, tab/ })).toBeNull();
   await fireEvent.changeText(name, '   ');
   await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Enter a display name.');
@@ -50,8 +50,10 @@ test('requires a local name, then saves and reopens a template with the bundled 
   await fireEvent.changeText(name, '  Alex  ');
   await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
   expect(await screen.findByText('Hi, Alex!')).toBeVisible();
-  expect(await screen.findByText('No templates yet.')).toBeVisible();
-  await startDraft('Offline plan');
+  await fireEvent.press(screen.getByRole('button', { name: 'Start workout' }));
+  expect(await screen.findByText('Create a template to start a workout.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Create template' }));
+  await fireEvent.changeText(await screen.findByLabelText('Template title'), 'Offline plan');
   await fireEvent.press(screen.getByRole('button', { name: 'Add exercise' }));
   await fireEvent.changeText(await screen.findByRole('search', { name: 'Search exercises' }), 'Barbell bench press');
   await fireEvent.press(screen.getByRole('button', { name: /^View Barbell Bench Press\./ }));
@@ -65,7 +67,7 @@ test('requires a local name, then saves and reopens a template with the bundled 
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await screen.findByRole('button', { name: 'Edit Template' });
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   expect(await screen.findByText('No workouts yet.')).toBeVisible();
   expect(screen.queryByText('Sample workouts')).toBeNull();
 
@@ -73,7 +75,8 @@ test('requires a local name, then saves and reopens a template with the bundled 
   closeConnections();
   const app = await renderRouter('./app');
   expect(await screen.findByText('Hi, Alex!')).toBeVisible();
-  expect(app.getPathname()).toBe('/templates');
+  expect(app.getPathname()).toBe('/home');
+  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   await fireEvent.press(await screen.findByRole('button', { name: /^Offline plan/ }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Edit Template' }));
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Revised plan');
@@ -91,7 +94,7 @@ test('a failed SQLite open gates a direct training link until the user retries',
   await renderRouter('./app', { initialUrl: '/workouts' });
   expect(await screen.findByRole('alert')).toHaveTextContent('Your local data couldn’t be opened. Please try again.');
   expect(screen.queryByLabelText('Display name')).toBeNull();
-  expect(screen.queryByRole('button', { name: /^Workouts, tab/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^History, tab/ })).toBeNull();
 
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Got it' }));
@@ -148,6 +151,8 @@ test('an earlier SQLite database keeps its template through onboarding, a rename
   const name = await screen.findByLabelText('Display name');
   await fireEvent.changeText(name, 'Alex');
   await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
+  await screen.findByText('Hi, Alex!');
+  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(await screen.findByRole('button', { name: /^Earlier plan/ })).toBeVisible();
   const migrated = openFixture('open-fit.db');
   try {
@@ -178,6 +183,7 @@ test('an earlier SQLite database keeps its template through onboarding, a rename
   closeConnections();
   await renderRouter('./app');
   expect(await screen.findByText('Hi, Blair!')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   await fireEvent.press(await screen.findByRole('button', { name: /^Earlier plan/ }));
   expect(await screen.findByText('Saved in schema version 2')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Saved press' }));
@@ -196,7 +202,7 @@ async function templates(storage = service(), catalogAvailable = true) {
     }, { id: 'row', name_en: 'Catalog row', equipment: 'dumbbell' }] };
   });
   await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout
-    workoutServiceFactory={() => storage} catalogService={catalogService} displayNameStore={namedDisplayStore} /> } });
+    workoutServiceFactory={() => storage} catalogService={catalogService} displayNameStore={namedDisplayStore} /> } }, { initialUrl: '/templates' });
 }
 
 async function startDraft(title: string) {

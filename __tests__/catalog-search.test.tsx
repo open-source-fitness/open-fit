@@ -14,7 +14,7 @@ const exercises = [
 async function openCatalog() {
   const loadPayload = jest.fn(async () => ({ schema_version: 3, count: exercises.length, exercises }));
   const catalogService = createExerciseCatalogService(loadPayload);
-  await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={createSampleWorkoutService} displayNameStore={namedDisplayStore} catalogService={catalogService} /> } });
+  await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={createSampleWorkoutService} displayNameStore={namedDisplayStore} catalogService={catalogService} /> } }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: 'Exercise catalog' }));
   await screen.findByText('Bench press');
   return loadPayload;
@@ -67,7 +67,7 @@ test('search and group selection survive tab changes but reset on a fresh visit'
   await fireEvent.changeText(screen.getByRole('search', { name: 'Search exercises' }), 'press');
   await fireEvent.press(screen.getByRole('button', { name: 'Muscle group: All muscles' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Chest' }));
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByRole('search', { name: 'Search exercises' })).toHaveDisplayValue('press');
   expect(screen.getByRole('button', { name: 'Muscle group: Chest' })).toBeVisible();

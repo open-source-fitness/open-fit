@@ -12,7 +12,7 @@ async function builder(service = createSampleWorkoutService(), failure = false) 
     if (failure) throw new Error('Catalog unavailable');
     return { schema_version: 3, exercises: [bench] };
   });
-  const app = await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} catalogService={catalogService} displayNameStore={namedDisplayStore} /> } });
+  const app = await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} catalogService={catalogService} displayNameStore={namedDisplayStore} /> } }, { initialUrl: '/templates' });
   return { app, service };
 }
 async function editSample() {
@@ -63,7 +63,7 @@ test('catalog failure and standalone browsing cannot lose or mutate the open dra
   await screen.findByText('We couldn’t load the exercise catalog.');
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByDisplayValue('Keep me')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByDisplayValue('Keep me')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
@@ -90,13 +90,13 @@ test('create from an empty draft, retry an atomic save and reopen the new templa
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '0');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByLabelText('Exercise 1 set 1 reps')).toHaveDisplayValue('12');
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: /^Workouts, tab/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /^History, tab/ })).toBeDisabled();
   expect(await storage.listTemplates()).toHaveLength(2);
   await act(async () => rejectSave(new Error('Failed')));
   expect(await screen.findByRole('button', { name: 'Retry save' })).toBeEnabled();
@@ -220,7 +220,7 @@ test('pending deletion disables duplicate changes and navigation until it settle
   await act(async () => alert.mock.calls.at(-1)?.[2]?.find((button) => button.text === 'Delete')?.onPress?.());
   expect(screen.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Edit Template' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: /^Workouts, tab/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /^History, tab/ })).toBeDisabled();
   await testRouter.back();
   expect(app.getPathname()).toBe('/templates/upper-body');
   await act(async () => finish());

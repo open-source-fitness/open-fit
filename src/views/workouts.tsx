@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { SessionExercise, SessionSet } from '../models/workout';
+import type { SessionExercise, SessionSet, WorkoutSession } from '../models/workout';
 import { useTheme } from '../viewmodels/theme';
 import { sessionSummary, useSessionsViewModel, useSessionViewModel } from '../viewmodels/workouts';
 import { ExerciseSummary, exerciseSummaryText } from './exercise-summary';
@@ -11,7 +11,6 @@ import { workoutTargetLabel } from './target-percentage';
 import { Card, Copy, LinkCard, Resource, RuledList, Screen } from './ui';
 
 export function WorkoutsScreen() {
-  const router = useRouter();
   const model = useSessionsViewModel();
   return (
     <Screen>
@@ -19,14 +18,7 @@ export function WorkoutsScreen() {
       <Resource {...model}>
         {(sessions) =>
           sessions.length ? (
-            <RuledList>{sessions.map((session) => (
-              <LinkCard
-                key={session.id}
-                title={session.title}
-                subtitle={sessionSummary(session)}
-                onPress={() => router.push({ pathname: '/workouts/[id]', params: { id: session.id } })}
-              />
-            ))}</RuledList>
+            <WorkoutHistoryList sessions={sessions} />
           ) : (
             <Card>
               <Copy>No workouts yet.</Copy>
@@ -35,6 +27,25 @@ export function WorkoutsScreen() {
         }
       </Resource>
     </Screen>
+  );
+}
+
+export function WorkoutHistoryList({ sessions }: { sessions: readonly WorkoutSession[] }) {
+  const router = useRouter();
+  return (
+    <RuledList>
+      {sessions.map((session) => (
+        <LinkCard
+          key={session.id}
+          title={session.title}
+          subtitle={sessionSummary(session)}
+          onPress={() => router.navigate(
+            { pathname: '/workouts/[id]', params: { id: session.id } },
+            { withAnchor: true },
+          )}
+        />
+      ))}
+    </RuledList>
   );
 }
 

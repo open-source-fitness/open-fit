@@ -93,7 +93,7 @@ test('foregrounding from Workouts returns to the active exercise list', async ()
   await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Barbell row. 1 set' }));
   await waitFor(() => expect(app.getPathname()).toBe('/templates/active-exercise'));
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   expect(await screen.findByText('No workouts yet.')).toBeVisible();
 
   await changeAppState('inactive');
@@ -103,7 +103,7 @@ test('foregrounding from Workouts returns to the active exercise list', async ()
 
   expect(await screen.findByRole('button', { name: 'Barbell row. 1 set' })).toBeVisible();
   expect(app.getPathname()).toBe('/templates/active-workout');
-  expect(app.getSearchParams()).toEqual({ sessionId: session.id });
+  expect(app.getSearchParams().sessionId).toBe(session.id);
 });
 
 test('foregrounding during logging keeps the same exercise and refreshes its pinned clock', async () => {
@@ -145,7 +145,7 @@ test('a fresh launch offers Resume workout and reopens the session with its comm
   const app = await launch(reopened);
   const resume = await screen.findByRole('button', { name: 'Resume workout' });
   await changeAppState('active');
-  expect(app.getPathname()).toBe('/templates');
+  expect(app.getPathname()).toBe('/home');
   await fireEvent.press(resume);
   expect(await screen.findByLabelText('Elapsed time, 0 hours, 25 minutes, 42 seconds')).toHaveTextContent('25:42');
   await fireEvent.press(await screen.findByRole('button', { name: 'Barbell row. 1 set' }));

@@ -1,8 +1,8 @@
-import { Stack, useLocalSearchParams, useNavigation, usePreventRemove, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Alert, View } from 'react-native';
 import { useDisplayName } from '../viewmodels/display-name';
-import { useActiveWorkout, useStartWorkout } from '../viewmodels/active-workout';
+import { useActiveWorkout } from '../viewmodels/active-workout';
 import { useTemplatesViewModel } from '../viewmodels/workouts';
 import { useTemplateEditorViewModel } from '../viewmodels/template-editor';
 import { TemplateForm } from './template-form';
@@ -58,26 +58,14 @@ export function TemplatesScreen() {
 export function TemplateDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const model = useTemplateEditorViewModel(id);
-  const workout = useStartWorkout(id);
-  const navigation = useNavigation();
   const router = useRouter();
-  const busy = model.saving || workout.starting;
+  const busy = model.saving;
   useEffect(() => { if (model.deleted) router.dismissTo('/templates'); }, [model.deleted, router]);
-  useTemplateNavigationGuard(model, workout.starting);
-
-  let startLabel = 'Start workout';
-  if (workout.starting) startLabel = 'Starting…';
-  else if (workout.canRetry) startLabel = 'Retry start';
+  useTemplateNavigationGuard(model);
 
   let deleteLabel = 'Delete template';
   if (model.saving) deleteLabel = 'Deleting…';
   else if (model.error) deleteLabel = 'Retry delete';
-
-  async function startWorkout() {
-    const sessionId = await workout.start();
-    if (!sessionId || !navigation.isFocused()) return;
-    router.push({ pathname: '/templates/active-workout', params: { sessionId } });
-  }
 
   function confirmDelete(title: string) {
     Alert.alert('Delete template?', `Delete “${title}”?`, [
@@ -108,11 +96,7 @@ export function TemplateDetailScreen() {
             return <>
               <Copy kind="title">{template.title}</Copy>
               {template.description ? <Copy kind="muted">{template.description}</Copy> : null}
-              <Button label={startLabel} variant="primary" disabled={busy} onPress={startWorkout} />
-              <FormError message={workout.error} />
-              <View style={{ alignSelf: 'flex-start' }}>
-                <Button label="Edit Template" disabled={busy} onPress={model.startEditing} />
-              </View>
+              <Button label="Edit Template" variant="primary" disabled={busy} onPress={model.startEditing} />
               <Card>
                 <Copy kind="heading">{exerciseCount} {exerciseLabel}</Copy>
                 {template.exercises.map(exercise => (
@@ -133,10 +117,9 @@ export function TemplateDetailScreen() {
   );
 }
 
-function useTemplateNavigationGuard(model: ReturnType<typeof useTemplateEditorViewModel>, startingWorkout = false) {
-  const busy = model.saving || startingWorkout;
-  usePreventRemove(model.dirty || busy, ({ repeat }) => {
-    if (busy) return;
+function useTemplateNavigationGuard(model: ReturnType<typeof useTemplateEditorViewModel>) {
+  usePreventRemove(model.dirty || model.saving, ({ repeat }) => {
+    if (model.saving) return;
     Alert.alert('Discard changes?', 'Your template has unsaved changes.', [
       { text: 'Keep editing', style: 'cancel' },
       {
