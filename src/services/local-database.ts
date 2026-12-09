@@ -36,7 +36,8 @@ async function reconcileSessionAndMaximumMigrations(db: LocalSqliteConnection) {
   }
 }
 
-const migrations = [
+// The first six legacy versions share the same history across worktrees.
+const legacyMigrations = [
   `CREATE TABLE workout_templates (
     sequence INTEGER PRIMARY KEY,
     id TEXT NOT NULL UNIQUE,
@@ -76,16 +77,20 @@ const migrations = [
     session_exercise_id TEXT NOT NULL,
     set_snapshot TEXT NOT NULL
   );`,
-  addSessionEndTime,
-  // Version 8 was used by the exercise maximums branch. Version 9 repairs both histories.
-  null,
-  reconcileSessionAndMaximumMigrations,
-  // Early workout logging builds already created this table at version 8.
-  `CREATE TABLE IF NOT EXISTS discarded_workout_sessions (
+];
+
+// Preserve compatibility with the last version tracked by PRAGMA user_version.
+const lastLegacyVersion = 10;
+
+// Give each migration a permanent descriptive ID. Keep dependencies earlier in this object.
+// These migrations also adopt existing databases, including the divergent versions 7 and 8.
+const migrations: Record<string, (db: LocalSqliteConnection) => Promise<void>> = {
+  'reconcile-session-end-time-and-maximums': reconcileSessionAndMaximumMigrations,
+  'create-discarded-workout-sessions': db => db.execAsync(`CREATE TABLE IF NOT EXISTS discarded_workout_sessions (
     id TEXT PRIMARY KEY NOT NULL,
     start_operation_id TEXT NOT NULL UNIQUE
-  );`,
-];
+  );`),
+};
 
 export function createLocalDatabase(openConnection: () => Promise<LocalSqliteConnection>) {
   let connection: LocalSqliteConnection | undefined;
@@ -119,14 +124,22 @@ export function createLocalDatabase(openConnection: () => Promise<LocalSqliteCon
       await db.execAsync('PRAGMA busy_timeout = 3000; PRAGMA foreign_keys = ON;');
       await transaction(db, async () => {
         const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-        if (!version || version.user_version > migrations.length) {
+        if (!version || version.user_version > lastLegacyVersion) {
           throw new Error('This database requires a newer version of the app.');
         }
-        for (const [index, migration] of migrations.entries()) {
-          if (index < version.user_version) continue;
-          if (typeof migration === 'function') await migration(db);
-          else if (migration !== null) await db.execAsync(migration);
-          await db.execAsync(`PRAGMA user_version = ${index + 1}`);
+        for (const sql of legacyMigrations.slice(version.user_version)) {
+          await db.execAsync(sql);
+        }
+        await db.execAsync('CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY NOT NULL)');
+        const recorded = await db.getAllAsync<{ id: string }>('SELECT id FROM schema_migrations');
+        const appliedIds = new Set(recorded.map(({ id }) => id));
+        for (const [id, migrate] of Object.entries(migrations)) {
+          if (appliedIds.has(id)) continue;
+          await migrate(db);
+          await db.runAsync('INSERT INTO schema_migrations (id) VALUES (?)', id);
+        }
+        if (version.user_version < lastLegacyVersion) {
+          await db.execAsync(`PRAGMA user_version = ${lastLegacyVersion}`);
         }
       });
       return db;

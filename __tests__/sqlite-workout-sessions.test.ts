@@ -689,7 +689,7 @@ test('reports history storage failures separately from empty history and missing
   await expect(service.getSession('missing')).resolves.toBeNull();
 });
 
-test.each([8, 9])('upgrades schema version %i and preserves workout and maximum data', async version => {
+test.each([8, 9, 10])('reconciles schema version %i and preserves workout and maximum data', async version => {
   const prior = new DatabaseSync(file);
   try {
     prior.exec(`
@@ -721,11 +721,18 @@ test.each([8, 9])('upgrades schema version %i and preserves workout and maximum 
         INSERT INTO exercise_maximum_write_receipts VALUES ('max', 'repdb:squat', 175);
       `);
     }
+    if (version === 10) {
+      // Another worktree has applied a different migration at the current schema version.
+      prior.exec(`
+        CREATE TABLE schema_migrations (id TEXT PRIMARY KEY NOT NULL);
+        INSERT INTO schema_migrations VALUES ('reconcile-session-end-time-and-maximums'), ('other-worktree-schema');
+      `);
+    }
   } finally {
     prior.close();
   }
 
-  const { service } = openWorkoutStore();
+  const { service, database } = openWorkoutStore();
   expect(await service.getActiveSession()).toMatchObject({ ok: true, session: { id: 'active', title: 'Leg day' } });
   if (version === 8) {
     expect(await service.discardSession('discarded')).toEqual({ ok: true });
@@ -737,6 +744,13 @@ test.each([8, 9])('upgrades schema version %i and preserves workout and maximum 
     expect(await service.getExerciseMaximum(squat.catalogId)).toBe(180);
   }
   expect(await service.discardSession('active')).toEqual({ ok: true });
+  if (version === 10) {
+    expect(await database.read(db => db.getAllAsync('SELECT id FROM schema_migrations ORDER BY id'))).toEqual([
+      { id: 'create-discarded-workout-sessions' },
+      { id: 'other-worktree-schema' },
+      { id: 'reconcile-session-end-time-and-maximums' },
+    ]);
+  }
 
   closeConnections();
   const { service: reopened } = openWorkoutStore();
