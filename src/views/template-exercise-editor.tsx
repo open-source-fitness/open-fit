@@ -64,11 +64,11 @@ export function TemplateExerciseEditorScreen() {
       </View>
       <TemplateSetRows sets={model.sets} targetMode={model.targetMode} editor={{
         exerciseNumber: model.exerciseNumber, disabled: model.saving,
+        addSet: () => changeSetCount(model.addSet),
         changeSet: model.changeSet,
         removeSet: (index) => changeSetCount(() => model.removeSet(index), true),
       }} />
       {!model.exercise.sets.length ? <Card><Copy>Add a set before saving the template.</Copy></Card> : null}
-      <Button label="Add set" disabled={model.saving || model.targetMode === 'mixed'} onPress={() => changeSetCount(model.addSet)} />
       {model.needsMaximum && <Copy>Record a maximum to calculate percentage-based targets.</Copy>}
       {model.maximum.state.status === 'error' &&
         <Button label="Retry maximum lookup" onPress={model.maximum.retry} />}
