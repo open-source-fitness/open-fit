@@ -661,7 +661,7 @@ test('keeps saved mixed targets until choosing one mode for the exercise', async
   expect(screen.getByText('100.5 lb')).toBeVisible();
   expect(screen.getByText('80%')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Add set' })).toBeDisabled();
-  await fireEvent.press(screen.getByRole('button', { name: '% of maximum' }));
+  await fireEvent.press(screen.getByRole('switch', { name: 'Percentage Based targets', checked: false }));
   expect(screen.getByLabelText('Exercise 1 set 1 percentage')).toHaveDisplayValue('50');
   expect(screen.getByLabelText('Exercise 1 set 2 percentage')).toHaveDisplayValue('80');
   expect(await storage.getTemplate(saved.id)).toEqual(saved);

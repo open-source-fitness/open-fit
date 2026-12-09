@@ -1,4 +1,5 @@
 import { randomUUID as mockRandomUUID } from 'node:crypto';
+import { Alert } from 'react-native';
 import { renderLocalRouter, namedDisplayStore } from '../test-support/local-router';
 import { fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
@@ -26,7 +27,7 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Unsaved title');
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');
-  await fireEvent.press(screen.getByRole('button', { name: '% of maximum' }));
+  await fireEvent.press(screen.getByRole('switch', { name: 'Percentage Based targets', checked: false }));
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 percentage'), '80');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 2 percentage'), '70');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 3 percentage'), '90');
@@ -66,11 +67,11 @@ test('saving a maximum returns to the exercise editor and preserves the unsaved 
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
   expect(await screen.findByText('114 lb calculated')).toBeVisible();
-  expect(screen.getByRole('button', { name: '% of maximum', selected: true })).toBeVisible();
+  expect(screen.getByRole('switch', { name: 'Percentage Based targets', checked: true })).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Add set' }));
   expect(screen.getByLabelText('Exercise 1 set 4 percentage')).toHaveDisplayValue('90');
   await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 1 set 4' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Pounds' }));
+  await fireEvent.press(screen.getByRole('switch', { name: 'Percentage Based targets', checked: true }));
   expect(screen.getByLabelText('Exercise 1 set 1 weight (lb)')).toHaveDisplayValue('114');
   expect(screen.getByLabelText('Exercise 1 set 2 weight (lb)')).toHaveDisplayValue('99.8');
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
@@ -91,7 +92,10 @@ test('template overview opens a separate set editor and keeps edits in the share
   expect(app.getPathname()).toBe('/templates/edit-exercise');
   expect(screen.queryByLabelText('Template title')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Reorder exercise 1' })).toBeNull();
-  expect(screen.getByText('Target weight')).toBeVisible();
+  expect(screen.getByRole('switch', { name: 'Percentage Based targets', checked: false })).toBeVisible();
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  await fireEvent.press(screen.getByRole('button', { name: 'About percentage based targets' }));
+  expect(alert).toHaveBeenCalledWith('Percentage Based targets', expect.stringContaining('75% of a 200 lb maximum is 150 lb'));
   expect(screen.getByLabelText('Exercise 1 set 1 reps')).toHaveProp('returnKeyType', 'done');
   expect(screen.getByLabelText('Exercise 1 set 1 weight (lb)')).toHaveProp('returnKeyType', 'done');
   await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');

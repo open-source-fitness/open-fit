@@ -1,10 +1,13 @@
 import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, LayoutAnimation, View } from 'react-native';
+import { AccessibilityInfo, Alert, LayoutAnimation, StyleSheet, View } from 'react-native';
 import { useTemplateExerciseEditorViewModel } from '../viewmodels/template-editor';
 import { TemplateSetRows } from './template-set-rows';
 import { ExerciseSummary } from './exercise-summary';
-import { Button, Card, Copy, Screen } from './ui';
+import { Switch } from './switch';
+import { Button, Card, Copy, IconButton, Screen } from './ui';
+
+const percentageTargetsLabel = 'Percentage Based targets';
 
 export function TemplateExerciseEditorScreen() {
   const { draftId = '', exerciseId = '' } = useLocalSearchParams<{ draftId?: string; exerciseId?: string }>();
@@ -55,16 +58,21 @@ export function TemplateExerciseEditorScreen() {
     <Screen>
       <Copy kind="title">{model.exercise.name}</Copy>
       <ExerciseSummary exercise={model.exercise} />
-      <Copy kind="heading">Target weight</Copy>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Button label="Pounds" selected={model.targetMode === 'fixed'}
-          variant={model.targetMode === 'fixed' ? 'primary' : 'secondary'} disabled={model.saving}
-          onPress={() => model.changeMode('fixed')} />
-        <Button label="% of maximum" selected={model.targetMode === 'percentage'}
-          variant={model.targetMode === 'percentage' ? 'primary' : 'secondary'} disabled={model.saving}
-          onPress={() => model.changeMode('percentage')} />
+      <View style={styles.targetControl}>
+        <View style={styles.targetLabel}>
+          <View style={styles.labelText}><Copy kind="heading">{percentageTargetsLabel}</Copy></View>
+          <IconButton label="About percentage based targets" icon="help-circle-outline" onPress={() => Alert.alert(
+            percentageTargetsLabel,
+            'Set each target weight as a percentage of your personal maximum for this exercise. For example, 75% of a 200 lb maximum is 150 lb. Planned weights update when your maximum changes.',
+          )} />
+        </View>
+        <Switch accessibilityLabel={percentageTargetsLabel} checked={model.targetMode === 'percentage'}
+          disabled={model.saving} onCheckedChange={(enabled) => model.changeMode(enabled ? 'percentage' : 'fixed')} />
       </View>
-      {model.targetMode === 'mixed' && <Copy>Choose one target type to edit weights or add sets.</Copy>}
+      {model.targetMode === 'mixed' && <>
+        <Copy>This exercise has mixed targets. Turn on percentage targets or switch all sets to fixed weights.</Copy>
+        <Button label="Use fixed weights" disabled={model.saving} onPress={() => model.changeMode('fixed')} />
+      </>}
       <View accessibilityLiveRegion="polite">
         <Copy kind="heading">{model.exercise.sets.length} {model.exercise.sets.length === 1 ? 'set' : 'sets'}</Copy>
       </View>
@@ -85,3 +93,9 @@ export function TemplateExerciseEditorScreen() {
     </Screen>
   </>;
 }
+
+const styles = StyleSheet.create({
+  targetControl: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  targetLabel: { flexShrink: 1, flexDirection: 'row', alignItems: 'center' },
+  labelText: { flexShrink: 1 },
+});

@@ -102,8 +102,10 @@ Save one personal exercise maximum per catalog exercise on the device. A templat
 ## Further Notes
 
 The template exercise editor uses one target type for the exercise. Each set
-still has independent repetitions and pounds or percentage. Existing mixed
-exercises keep their saved values until the user chooses a type in the editor.
+still has independent repetitions and pounds or percentage. The **Percentage
+Based targets** switch defaults to off (pounds), with an adjacent help button.
+Existing mixed exercises keep their saved values until the user chooses a type
+in the editor.
 Changing to pounds uses the calculated targets when a maximum is available.
 Changing to percentages pre-fills exact whole-percent equivalents and leaves
 other values blank for the user to enter.
