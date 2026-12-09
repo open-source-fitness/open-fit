@@ -1,0 +1,59 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E2C2A1ST2WKKKA8VNXMGMK",
+  "session_id": "01a258c8-1799-7aa2-8ce5-b91bd4957919",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-09T18:52:07.166418Z",
+  "branch": "t3/basic-app-ui",
+  "checkpoints_count": 5,
+  "save_step_count": 5,
+  "files_touched": [
+    "src/views/active-workout.tsx",
+    "src/views/exercise-thumbnail.tsx",
+    "src/views/exercise-trace.tsx",
+    "src/views/reorderable-exercises.tsx",
+    "src/views/set-sheet.tsx",
+    "src/views/set-trace.tsx",
+    "src/views/template-form.tsx",
+    "src/views/template-set-rows.tsx",
+    "src/views/templates.tsx",
+    "src/views/trace.tsx",
+    "src/views/ui.tsx",
+    "src/views/workouts.tsx"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "a1f3556b9381",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 81016,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 8320896,
+    "output_tokens": 15813,
+    "api_call_count": 43
+  },
+  "session_token_usage": {
+    "input_tokens": 695184,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 86100096,
+    "output_tokens": 120000,
+    "api_call_count": 341
+  },
+  "redaction": {
+    "replacements": 4,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 7,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 37
+  }
+}
