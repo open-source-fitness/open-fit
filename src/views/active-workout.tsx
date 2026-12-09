@@ -5,10 +5,10 @@ import type { ActiveWorkoutSession, SessionExercise } from '../models/workout';
 import { useActiveWorkout, useEndWorkout } from '../viewmodels/active-workout';
 import { useWorkouts } from '../viewmodels/workout-provider';
 import { CatalogExerciseImages } from './catalog-exercise-images';
-import { ExerciseThumbnail } from './exercise-thumbnail';
+import { ExerciseTrace, ExerciseTraceLink } from './exercise-trace';
 import { WorkoutInstructions } from './workout-instructions';
 import { WorkoutSetRow } from './workout-set-rows';
-import { Button, Card, Copy, FormError, LinkCard, Resource, RuledList, Screen } from './ui';
+import { Button, Card, Copy, FormError, Resource, RuledList, Screen } from './ui';
 import { useReduceMotion } from './use-reduce-motion';
 import { WorkoutClock } from './workout-clock';
 
@@ -69,18 +69,18 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
       headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
     }} />
     <Copy kind="title">{session.title}</Copy>
-    <RuledList>
-      {session.exercises.map(exercise => {
+    <ExerciseTrace>
+      {session.exercises.map((exercise, index) => {
         const recorded = exercise.sets.filter(set => logging.setRow(session.id, exercise.id, set).checked).length;
-        return <LinkCard key={exercise.id} title={exercise.name}
-          leading={<ExerciseThumbnail images={exercise.images} />}
-          detail={`${recorded} of ${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'} recorded`}
+        return <ExerciseTraceLink key={exercise.id} exercise={exercise}
+          connectAbove={index > 0} connectBelow={index < session.exercises.length - 1}
+          description={`${recorded} of ${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'} recorded`}
           disabled={endingOrFinished || retryingCompletion}
           onPress={() => router.push({
             pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId: exercise.id },
           })} />;
       })}
-    </RuledList>
+    </ExerciseTrace>
     <View style={{ alignSelf: 'flex-start' }}>
       <Button label="Templates" disabled={model.ending} onPress={() => router.dismissTo('/templates')} />
     </View>

@@ -5,6 +5,7 @@ import { controlRadius } from '../theme/palette';
 import { useTheme } from '../viewmodels/theme';
 import { AddRow, Button, Card, Copy, FormError, IconButton } from './ui';
 import { ReorderableExercises } from './reorderable-exercises';
+import { ExerciseTraceLine } from './exercise-trace';
 
 type Editor = ReturnType<typeof useTemplateEditorViewModel>;
 
@@ -33,16 +34,14 @@ export function TemplateForm({ model }: { model: Editor }) {
     </Card>
     <Copy kind="heading">{draft.exercises.length} {draft.exercises.length === 1 ? 'exercise' : 'exercises'}</Copy>
     <ReorderableExercises exercises={draft.exercises} disabled={model.saving} onMove={model.moveExercise}>{(exercise, index) => (
-      <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 4 }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Copy kind="heading">{exercise.name}</Copy>
-          <Copy kind="muted">{exercise.sets.length} {exercise.sets.length === 1 ? 'set' : 'sets'}</Copy>
-        </View>
-        <Button label="Sets" accessibilityLabel={`Sets for exercise ${index + 1}`} disabled={model.saving} onPress={() => router.push({
-          pathname: '/templates/edit-exercise', params: { draftId: model.id, exerciseId: exercise.id },
-        })} />
-        <IconButton label={`Remove exercise ${index + 1}`} icon="trash-outline" disabled={model.saving} onPress={() => model.removeExercise(exercise.id)} />
-      </View>
+      <ExerciseTraceLine title={exercise.name}
+        description={`${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'}`}
+        trailing={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Button label="Sets" accessibilityLabel={`Sets for exercise ${index + 1}`} disabled={model.saving} onPress={() => router.push({
+            pathname: '/templates/edit-exercise', params: { draftId: model.id, exerciseId: exercise.id },
+          })} />
+          <IconButton label={`Remove exercise ${index + 1}`} icon="trash-outline" disabled={model.saving} onPress={() => model.removeExercise(exercise.id)} />
+        </View>} />
     )}</ReorderableExercises>
     <AddRow label="Add exercise" disabled={model.saving} onPress={() => router.push({ pathname: '/templates/catalog', params: { draftId: model.id } })} />
     <FormError message={model.error ?? ''} />

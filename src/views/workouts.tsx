@@ -1,13 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { SessionExercise, SessionSet, WorkoutSession } from '../models/workout';
 import { useTheme } from '../viewmodels/theme';
 import { sessionSummary, useSessionsViewModel, useSessionViewModel } from '../viewmodels/workouts';
 import { exerciseEquipmentText } from './exercise-summary';
 import { ExerciseThumbnail } from './exercise-thumbnail';
-import { SetSheet, SetSheetRow } from './set-sheet';
+import { SetTraceRow } from './set-trace';
 import { workoutTargetLabel } from './target-percentage';
 import { Card, Copy, LinkCard, Resource, RuledList, Screen } from './ui';
 
@@ -114,29 +114,38 @@ function SessionExerciseCard({ exercise, sets }: { exercise: SessionExercise; se
         />
       </Pressable>
       {expanded ? (
-        <SetSheet columns={['Target', 'Recorded']}>
-          {sets.map((set) => <SessionSetRow key={set.setNumber} set={set} />)}
-        </SetSheet>
+        <View>
+          {sets.map((set, index) => <SessionSetRow key={set.setNumber} set={set}
+            connectAbove={index > 0} connectBelow={index < sets.length - 1} />)}
+        </View>
       ) : null}
     </Card>
   );
 }
 
-function SessionSetRow({ set }: { set: RecordedSet }) {
+function SessionSetRow({ set, connectAbove, connectBelow }: { set: RecordedSet; connectAbove: boolean; connectBelow: boolean }) {
   const target = workoutTargetLabel(set);
   const recorded = `${set.actualReps} reps × ${set.actualWeight} lb`;
   const attempted = set.actualReps === 0;
   return (
-    <SetSheetRow
-      number={set.setNumber}
-      accessibilityLabel={`Set ${set.setNumber}. Target: ${target}. Recorded: ${attempted ? 'Attempted, ' : ''}${recorded}.`}
-      values={[
-        <Copy kind="value">{target}</Copy>,
-        <View>
-          {attempted ? <Copy kind="label">Attempted</Copy> : null}
+    <SetTraceRow number={set.setNumber} connectAbove={connectAbove} connectBelow={connectBelow}
+      accessibilityLabel={`Set ${set.setNumber}. Target: ${target}. Recorded: ${attempted ? 'Attempted, ' : ''}${recorded}.`}>
+      <View style={styles.setValues}>
+        <View style={styles.setValue}>
+          <Copy kind="label">Target</Copy>
+          <Copy kind="value">{target}</Copy>
+        </View>
+        <View style={styles.setValue}>
+          <Copy kind="label">Recorded</Copy>
           <Copy kind="value">{recorded}</Copy>
-        </View>,
-      ]}
-    />
+          {attempted ? <Copy kind="label">Attempted</Copy> : null}
+        </View>
+      </View>
+    </SetTraceRow>
   );
 }
+
+const styles = StyleSheet.create({
+  setValues: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  setValue: { flexGrow: 1, flexShrink: 1, flexBasis: 112, gap: 4 },
+});

@@ -6,7 +6,7 @@ import { useActiveWorkout } from '../viewmodels/active-workout';
 import { useTemplatesViewModel } from '../viewmodels/workouts';
 import { useTemplateEditorViewModel } from '../viewmodels/template-editor';
 import { TemplateForm } from './template-form';
-import { ExerciseThumbnail } from './exercise-thumbnail';
+import { ExerciseTrace, ExerciseTraceLink } from './exercise-trace';
 import { Button, Card, Copy, FormError, LinkCard, Resource, RuledList, Screen } from './ui';
 
 export function TemplatesScreen() {
@@ -98,17 +98,17 @@ export function TemplateDetailScreen() {
               <Copy kind="title">{template.title}</Copy>
               {template.description ? <Copy kind="muted">{template.description}</Copy> : null}
               <Button label="Edit Template" variant="primary" disabled={busy} onPress={model.startEditing} />
-              <Card>
-                <Copy kind="heading">{exerciseCount} {exerciseLabel}</Copy>
-                {template.exercises.map(exercise => (
-                  <LinkCard key={exercise.id} title={exercise.name}
-                    leading={<ExerciseThumbnail images={exercise.images} />}
+              <Copy kind="heading">{exerciseCount} {exerciseLabel}</Copy>
+              <ExerciseTrace>
+                {template.exercises.map((exercise, index) => (
+                  <ExerciseTraceLink key={exercise.id} exercise={exercise}
+                    connectAbove={index > 0} connectBelow={index < template.exercises.length - 1}
                     onPress={() => router.push({
                       pathname: '/templates/exercise',
                       params: { templateId: template.id, exerciseId: exercise.id },
                     })} />
                 ))}
-              </Card>
+              </ExerciseTrace>
               <FormError message={model.error ?? ''} />
               <Button variant="danger" label={deleteLabel} disabled={busy} onPress={() => confirmDelete(template.title)} />
             </>;

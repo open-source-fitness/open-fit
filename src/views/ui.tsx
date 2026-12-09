@@ -189,14 +189,12 @@ export function LinkCard({
   title,
   subtitle,
   detail,
-  leading,
   disabled = false,
   onPress,
 }: {
   title: string;
   subtitle?: string;
   detail?: string;
-  leading?: ReactNode;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -217,7 +215,6 @@ export function LinkCard({
         },
       ]}
     >
-      {leading}
       <View style={styles.linkText}>
         <Copy kind="heading">{title}</Copy>
         {subtitle ? <Copy kind="muted">{subtitle}</Copy> : null}

@@ -7,7 +7,7 @@ import { exerciseImageSource } from '../services/exercise-image-source';
 import { controlRadius } from '../theme/palette';
 import { useTheme } from '../viewmodels/theme';
 
-export function ExerciseThumbnail({ images }: { images?: ExerciseImages }) {
+export function ExerciseThumbnail({ images, size = 40 }: { images?: ExerciseImages; size?: number }) {
   const { colors } = useTheme();
   const reference = images?.preferred === 'pair' ? images.pair.start : images?.main;
   const [failedReference, setFailedReference] = useState<string>();
@@ -15,14 +15,14 @@ export function ExerciseThumbnail({ images }: { images?: ExerciseImages }) {
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-      style={[styles.frame, { backgroundColor: colors.surfaceStrong }]}>
+      style={[styles.frame, { width: size, height: size, backgroundColor: colors.surfaceStrong }]}>
       {source ? <Image testID="exercise-thumbnail" source={source} recyclingKey={reference} contentFit="contain"
         style={StyleSheet.absoluteFill} onError={() => setFailedReference(reference)} />
-        : <Ionicons name="image-outline" size={18} color={colors.secondary} accessible={false} />}
+        : <Ionicons name="image-outline" size={Math.round(size * 0.45)} color={colors.secondary} accessible={false} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  frame: { width: 40, height: 40, borderRadius: controlRadius, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  frame: { borderRadius: controlRadius, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
 });
