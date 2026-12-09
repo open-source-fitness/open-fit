@@ -32,16 +32,18 @@ export function TemplateForm({ model }: { model: Editor }) {
       <TemplateField label="Template description" value={draft.description} onChange={(value) => model.change('description', value)} disabled={model.saving} multiline />
     </Card>
     <Copy kind="heading">{draft.exercises.length} {draft.exercises.length === 1 ? 'exercise' : 'exercises'}</Copy>
-    <ReorderableExercises exercises={draft.exercises} disabled={model.saving} onMove={model.moveExercise}>{(exercise, index) => <Card key={exercise.id}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flex: 1 }}><Copy kind="heading">{exercise.name}</Copy></View>
+    <ReorderableExercises exercises={draft.exercises} disabled={model.saving} onMove={model.moveExercise}>{(exercise, index) => (
+      <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 4 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Copy kind="heading">{exercise.name}</Copy>
+          <Copy kind="muted">{exercise.sets.length} {exercise.sets.length === 1 ? 'set' : 'sets'}</Copy>
+        </View>
         <Button label="Sets" accessibilityLabel={`Sets for exercise ${index + 1}`} disabled={model.saving} onPress={() => router.push({
           pathname: '/templates/edit-exercise', params: { draftId: model.id, exerciseId: exercise.id },
         })} />
         <IconButton label={`Remove exercise ${index + 1}`} icon="trash-outline" disabled={model.saving} onPress={() => model.removeExercise(exercise.id)} />
       </View>
-      <Copy kind="muted">{exercise.sets.length} {exercise.sets.length === 1 ? 'set' : 'sets'}</Copy>
-    </Card>}</ReorderableExercises>
+    )}</ReorderableExercises>
     <Button label="Add exercise" disabled={model.saving} onPress={() => router.push({ pathname: '/templates/catalog', params: { draftId: model.id } })} />
     <FormError message={model.error ?? ''} />
     {model.targetConflict && <Button label="Reload saved template" disabled={model.saving} onPress={() => {
