@@ -9,6 +9,7 @@ import { useWorkouts } from './workout-provider';
 import { useResource, useTemplateViewModel } from './workouts';
 
 export interface DraftSet {
+  readonly rowKey: string;
   weight: string;
   reps: string;
   targetMode?: 'fixed' | 'percentage';
@@ -32,7 +33,8 @@ export interface TemplateDraft {
 
 function toDraft(template: TemplateContent): TemplateDraft {
   return { ...template, exercises: template.exercises.map((exercise) => ({ ...exercise,
-    sets: exercise.sets.map((set) => ({
+    sets: exercise.sets.map((set, index) => ({
+      rowKey: `saved-${index}`,
       weight: String(set.targetWeight), reps: String(set.targetReps),
       ...(set.targetMode === 'percentage' ? {
         targetMode: 'percentage' as const, percentage: String(set.targetPercentage),
@@ -55,6 +57,11 @@ function toContent(draft: TemplateDraft): TemplateContent<TemplateSetInput> {
   return validateTemplate({ ...draft, exercises: draft.exercises.map((exercise) => ({ ...exercise,
     sets: exercise.sets.map(toSetInput),
   })) });
+}
+
+function comparableDraft(draft: TemplateDraft) {
+  // Row keys keep inputs mounted during reflow and aren't part of the workout plan.
+  return JSON.stringify(draft, (name, value) => name === 'rowKey' ? undefined : value);
 }
 
 export function useTemplateEditorViewModel(id: string) {
@@ -130,22 +137,22 @@ export function useTemplateEditorViewModel(id: string) {
     finally { saving.current = false; }
   }
   const baseline = isNew ? { title: '', description: '', exercises: [] } : template ? toDraft(template) : null;
-  const dirty = !!draft && !!baseline && JSON.stringify(draft) !== JSON.stringify(baseline);
+  const dirty = !!draft && !!baseline && comparableDraft(draft) !== comparableDraft(baseline);
   return { ...resource, id, deleted, removeTemplate, createdId, error, dirty, targetConflict, reloadSavedTemplate,
     ...draftEditor, startEditing, cancelEditing, save };
 }
 
 // A catalog route can add only to a still-open draft identified by its owner route.
 export function useTemplateCatalogSelection(draftId: string | undefined) {
-  const { drafts, setDraft, nextPlacementId, savingTemplate } = useWorkouts();
+  const { drafts, setDraft, nextDraftItemId, savingTemplate } = useWorkouts();
   const available = !!draftId && !!drafts[draftId] && !savingTemplate;
   function add(exercise: CatalogExercise) {
     if (!available || !draftId) return false;
-    const placementId = nextPlacementId();
+    const placementId = `placement-${nextDraftItemId()}`;
     setDraft(draftId, (draft) => {
       if (!draft) return draft;
       const placement = createTemplateExercise(placementId, exercise, []);
-      return { ...draft, exercises: [...draft.exercises, { ...placement, sets: [{ weight: '', reps: '' }] }] };
+      return { ...draft, exercises: [...draft.exercises, { ...placement, sets: [{ rowKey: 'initial', weight: '', reps: '' }] }] };
     });
     return true;
   }
@@ -155,7 +162,7 @@ export function useTemplateCatalogSelection(draftId: string | undefined) {
 // These operations edit the shared draft without owning its lifetime or saving it.
 // The template overview remains mounted while an exercise screen is open.
 export function useTemplateDraftViewModel(id: string) {
-  const { drafts, setDraft: updateDraft, savingTemplate } = useWorkouts();
+  const { drafts, setDraft: updateDraft, nextDraftItemId, savingTemplate } = useWorkouts();
   const draft = drafts[id] ?? null;
   const setDraft = (update: SetStateAction<TemplateDraft | null>) => updateDraft(id, update);
   function edit(update: (value: TemplateDraft) => TemplateDraft) {
@@ -180,9 +187,10 @@ export function useTemplateDraftViewModel(id: string) {
     }));
   }
   function addSet(exerciseId: string) {
+    const rowKey = `added-${nextDraftItemId()}`;
     editExercise(exerciseId, (exercise) => ({
       ...exercise,
-      sets: [...exercise.sets, { ...(exercise.sets.at(-1) ?? { weight: '', reps: '' }) }],
+      sets: [...exercise.sets, { ...(exercise.sets.at(-1) ?? { weight: '', reps: '' }), rowKey }],
     }));
   }
   function removeSet(exerciseId: string, index: number) {

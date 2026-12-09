@@ -109,7 +109,9 @@ test('removing every set and returning keeps an incomplete draft, while Cancel r
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 2' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 2 set 2' }));
+  const remainingReps = screen.getByLabelText('Exercise 2 set 2 reps');
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 2 set 1' }));
+  expect(screen.getByLabelText('Exercise 2 set 1 reps')).toBe(remainingReps);
   await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 2 set 1' }));
   expect(screen.getByText('0 sets')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));

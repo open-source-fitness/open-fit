@@ -64,7 +64,7 @@ export function TemplateSetRows({ sets, editor }: {
   return <SetSheet columns={['Reps', 'Target weight']} editable>
     {sets.map((set, index) => {
       const mode = set.targetMode ?? 'fixed';
-      return <SetSheetRow key={index} number={index + 1}
+      return <SetSheetRow key={set.rowKey} number={index + 1}
         values={[valueCell(set, index, 'reps'), <View style={styles.target}>
           {targetModes.map(option => <Button key={option.mode} label={option.label}
             accessibilityLabel={`Exercise ${editor.exerciseNumber} set ${index + 1} ${option.label}`}
