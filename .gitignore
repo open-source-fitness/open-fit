@@ -68,7 +68,6 @@ web_modules/
 # dotenv environment variable files
 .env
 .env.*
-!.env.example
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache
@@ -82,6 +81,7 @@ out
 .nuxt
 dist
 .output
+/src/services/repdb-assets.generated.ts
 
 # Gatsby files
 .cache/
@@ -155,5 +155,4 @@ vite.config.ts.timestamp-*
 android/
 ios/
 
-# Supabase local credentials
-supabase/signing_keys.json
+secrets.json

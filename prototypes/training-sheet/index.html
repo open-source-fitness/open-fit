@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A LibreLift prototype for planning sets, logging a workout, and reviewing training.">
+  <title>LibreLift</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner container">
+      <div class="wordmark">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <path d="M2 12h20M5 8v8m4-11v14m6-14v14m4-11v8"/>
+        </svg>
+        LibreLift
+      </div>
+      <nav class="navigation" aria-label="Main navigation" hidden></nav>
+      <span class="demo-label">Sample data</span>
+    </div>
+  </header>
+  <main id="screen" class="container" aria-label="Training">
+    <div class="workspace">
+      <div class="rail">
+        <h1>Templates</h1>
+        <p class="muted">Upper body<br>Lower body</p>
+      </div>
+      <section class="sheet" aria-labelledby="initial-template">
+        <div class="sheet-heading">
+          <div>
+            <h2 id="initial-template">Upper body</h2>
+            <p class="muted">2 exercises / 5 planned sets</p>
+          </div>
+        </div>
+        <div class="sheet-section">
+          <h3>Bench press</h3>
+          <table class="set-table">
+            <caption class="visually-hidden">Bench press planned sets</caption>
+            <thead><tr><th scope="col">Set</th><th scope="col">Reps</th><th scope="col">Weight (lb)</th></tr></thead>
+            <tbody><tr><th scope="row">1</th><td>8</td><td>95</td></tr><tr><th scope="row">2</th><td>8</td><td>115</td></tr><tr><th scope="row">3</th><td>8</td><td>115</td></tr></tbody>
+          </table>
+        </div>
+        <div class="sheet-section">
+          <h3>Dumbbell row</h3>
+          <table class="set-table">
+            <caption class="visually-hidden">Dumbbell row planned sets</caption>
+            <thead><tr><th scope="col">Set</th><th scope="col">Reps</th><th scope="col">Weight (lb)</th></tr></thead>
+            <tbody><tr><th scope="row">1</th><td>10</td><td>35</td></tr><tr><th scope="row">2</th><td>10</td><td>35</td></tr></tbody>
+          </table>
+        </div>
+        <noscript><p class="muted">Enable JavaScript to edit templates and log a sample workout.</p></noscript>
+      </section>
+    </div>
+  </main>
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-message"></p>
+      <div class="actions">
+        <button class="button secondary" value="cancel" autofocus>Cancel</button>
+        <button class="button danger" id="confirm-action" value="confirm"></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

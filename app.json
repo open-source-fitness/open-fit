@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "LibreLift",
+    "name": "OpenFit",
     "slug": "libre-lift",
     "version": "0.1.0",
     "scheme": "librelift",
@@ -9,7 +9,9 @@
       "expo-router",
       "expo-font",
       "expo-asset",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-image",
+      "expo-sqlite"
     ],
     "ios": {
       "supportsTablet": true

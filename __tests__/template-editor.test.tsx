@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import type { TemplateContent, TemplateSetInput, WorkoutTemplate } from '../src/models/workout';
 import { createSampleWorkoutService } from '../src/services/sample-workout-service';
 import type { WorkoutService } from '../src/services/workout-service';
 import { WorkoutProvider } from '../src/viewmodels/workout-provider';
@@ -11,12 +12,12 @@ test('a failed edit keeps the draft for retry and a successful save refreshes li
   let fail = true;
   const service: WorkoutService = {
     ...storage,
-    async updateTemplateDetails(id, details) {
+    async updateTemplate(id, details) {
       if (fail) {
         fail = false;
         throw new Error('Offline');
       }
-      return storage.updateTemplateDetails(id, details);
+      return storage.updateTemplate(id, details);
     },
   };
   const wrapper = ({ children }: PropsWithChildren) => (
@@ -47,4 +48,35 @@ test('a failed edit keeps the draft for retry and a successful save refreshes li
       data: [{ title: 'Push and pull' }, { title: 'Lower body' }],
     }),
   );
+});
+
+test('editing template details preserves the entered percentage of a saved set', async () => {
+  const storage = createSampleWorkoutService();
+  const original = await storage.getTemplate('upper-body');
+  if (!original) throw new Error('Missing sample template');
+  const [benchPress, ...otherExercises] = original.exercises;
+  const saved: WorkoutTemplate = {
+    ...original,
+    exercises: [{ ...benchPress, sets: [
+      { setNumber: 1, targetReps: 8, targetMode: 'percentage', targetPercentage: 80, targetWeight: 80 },
+    ] }, ...otherExercises],
+  };
+  const updateTemplate = jest.fn(async (id: string, content: TemplateContent<TemplateSetInput>) => ({
+    ...saved, id, title: content.title,
+  }));
+  const service: WorkoutService = { ...storage, getTemplate: async () => saved, updateTemplate };
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <WorkoutProvider service={service}>{children}</WorkoutProvider>
+  );
+  const { result } = await renderHook(() => useTemplateEditorViewModel(original.id), { wrapper });
+  await waitFor(() => expect(result.current.state.status).toBe('ready'));
+  await act(async () => result.current.startEditing());
+  await act(async () => result.current.change('title', 'Updated plan'));
+  await act(async () => result.current.save());
+
+  const [, content] = updateTemplate.mock.calls[0];
+  expect(content.title).toBe('Updated plan');
+  expect(content.exercises[0].sets[0]).toMatchObject({
+    targetMode: 'percentage', targetPercentage: 80,
+  });
 });

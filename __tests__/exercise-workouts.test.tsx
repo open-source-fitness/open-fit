@@ -1,9 +1,11 @@
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { namedDisplayStore } from '../test-support/local-router';
+import { fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import { createTemplateExercise, createSessionExercise, type WorkoutTemplate, type WorkoutSession } from '../src/models/workout';
 import { mapRepDbResponse } from '../src/services/repdb-exercise-mapper';
 import type { WorkoutService } from '../src/services/workout-service';
 import RootLayout from '../app/_layout';
 import { TemplateDetailScreen } from '../src/views/templates';
+import { TemplateExerciseDetailScreen } from '../src/views/template-exercise';
 import { WorkoutDetailScreen } from '../src/views/workouts';
 
 test.each(['/templates/plan', '/workouts/log'])('saved exercises remain readable and distinct at %s after source changes', async (initialUrl) => {
@@ -24,8 +26,9 @@ test.each(['/templates/plan', '/workouts/log'])('saved exercises remain readable
   const template: WorkoutTemplate = { id: 'plan', title: 'Plan', description: '', exercises: [first, second] };
   const editable = { ...first, sets: first.sets.map((set) => ({ ...set })), primaryMuscles: [...first.primaryMuscles] };
   const session: WorkoutSession = {
+    status: 'completed',
     id: 'log', title: 'Log', startedAt: '2026-11-06T17:00:00Z', endedAt: '2026-11-06T17:42:00Z',
-    exercises: [createSessionExercise('session-a', editable, editable.sets.map((set) => ({ ...set, actualReps: 6, actualWeight: 95 }))), createSessionExercise('session-b', second, second.sets.map((set) => ({ ...set, actualReps: 10, actualWeight: 95 })))],
+    exercises: [createSessionExercise('session-a', editable, editable.sets.map((set) => ({ ...set, version: 0, actualReps: 6, actualWeight: 95 }))), createSessionExercise('session-b', second, second.sets.map((set) => ({ ...set, version: 0, actualReps: 10, actualWeight: 95 })))],
   };
   expect(template.exercises.map((entry) => [entry.id, entry.catalogId])).toEqual([
     ['placement-a', 'repdb:bench-press'], ['placement-b', 'repdb:bench-press'],
@@ -44,7 +47,20 @@ test.each(['/templates/plan', '/workouts/log'])('saved exercises remain readable
   editable.primaryMuscles[0] = 'Changed template muscle';
   const service: WorkoutService = {
     async listTemplates() { return [template]; }, async getTemplate() { return template; },
+    async deleteTemplate() {},
+    async createTemplate() { throw new Error('Unexpected template creation'); },
+    async updateTemplate() { throw new Error('Unexpected template update'); },
     async updateTemplateDetails(_id, details) { return { ...template, ...details }; },
+    async saveTemplate() { throw new Error('Unexpected template save'); },
+    async getExerciseMaximum() { return null; },
+    async saveExerciseMaximum({ pounds }) { return pounds; },
+    async removeExerciseMaximum() { return { ok: true }; },
+    async startSession() { return { ok: false, code: 'storage-failure' }; },
+    async getActiveSession() { return { ok: true, session: null }; },
+    async discardSession() { return { ok: false, code: 'session-not-found' }; },
+    async saveSessionSet() { return { ok: false, code: 'session-not-found' }; },
+    async clearSessionSet() { return { ok: false, code: 'session-not-found' }; },
+    async finalizeSession() { return { ok: false, code: 'session-not-found' }; },
     async listSessions() { return [session]; }, async getSession() { return session; },
   };
   for (const saved of [(await service.getTemplate('plan'))!, (await service.getSession('log'))!]) {
@@ -55,22 +71,28 @@ test.each(['/templates/plan', '/workouts/log'])('saved exercises remain readable
     });
   }
   await renderRouter({
-    _layout: () => <RootLayout service={service} />,
+    _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} />,
     'templates/[id]': TemplateDetailScreen,
+    'templates/exercise': TemplateExerciseDetailScreen,
     'workouts/[id]': WorkoutDetailScreen,
   }, { initialUrl });
   expect(await screen.findAllByText('Bench press')).toHaveLength(2);
   expect(screen.queryByText('Renamed upstream')).toBeNull();
   expect(screen.queryByText(/99 reps/)).toBeNull();
-  expect(screen.getAllByText(/Chest/)).toHaveLength(2);
   if (initialUrl.startsWith('/templates')) {
-    expect(screen.getByText('Set 1 · 8 reps × 95 lb')).toBeVisible();
-    expect(screen.getByText('Set 1 · 12 reps × 95 lb')).toBeVisible();
+    const placements = screen.getAllByRole('button', { name: 'Bench press' });
+    await fireEvent.press(placements[0]);
+    expect(await screen.findByLabelText('Set 1: 8 reps × 95 lb')).toBeVisible();
+    expect(screen.getByRole('image', { name: 'Bench press — Start image' })).toHaveProp('source', [{ uri: 'https://example.org/start.webp' }]);
+    expect(screen.getByText(/Chest/)).toBeVisible();
+    await testRouter.back();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Bench press' })[1]);
+    expect(await screen.findByLabelText('Set 1: 12 reps × 95 lb')).toBeVisible();
   } else {
     for (const placement of screen.getAllByRole('button', { name: /^Bench press,/ })) {
       await fireEvent.press(placement);
     }
-    expect(screen.getByText('Target · 8 reps × 95 lb')).toBeVisible();
-    expect(screen.getByText('Target · 12 reps × 95 lb')).toBeVisible();
+    expect(screen.getByLabelText(/Set 1. Target: 8 reps × 95 lb./)).toBeVisible();
+    expect(screen.getByLabelText(/Set 1. Target: 12 reps × 95 lb./)).toBeVisible();
   }
 });

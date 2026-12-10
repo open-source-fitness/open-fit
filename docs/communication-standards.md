@@ -13,7 +13,7 @@ Response times for development dependent tasks such as issue assignment and revi
 
 ## Project maintainers and decision making 
 
-Project-wide decisions are made by the project maintainers, with input from the entire project community. No decisions will be made by maintainers without first consulting with the larger project community. While it is not practical for every decision to full satisfy everyone, we believe that we can generally get things right and remain united as a community by making decisions together.
+Project-wide decisions are made by the project maintainers, with input from the project community. No decisions will be made by maintainers without first consulting with the larger project community. While it is not practical for every decision to full satisfy everyone, we believe that we can generally get things right and remain united as a community by making decisions together.
 
 ## Issue communication
 

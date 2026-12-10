@@ -1,5 +1,7 @@
 import { Redirect } from 'expo-router';
+import { useDisplayName } from '../src/viewmodels/display-name';
 
 export default function Index() {
-  return <Redirect href="/templates" />;
+  const { displayName } = useDisplayName();
+  return <Redirect href={displayName === null ? '/onboarding' : '/home'} />;
 }

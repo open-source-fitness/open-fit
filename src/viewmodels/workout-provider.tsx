@@ -1,38 +1,62 @@
-import { createContext, useCallback, useContext, useRef, useState, type PropsWithChildren } from 'react';
-import type { TemplateDetails, WorkoutTemplate } from '../models/workout';
-import type { WorkoutService } from '../services/workout-service';
+import { createContext, useCallback, useContext, useRef, useState, type SetStateAction, type PropsWithChildren } from 'react';
+import type { TemplateContent, TemplateSetInput, WorkoutTemplate } from '../models/workout';
+import type { TemplateDraft } from './template-editor';
+import { useWorkoutLogging } from './workout-logging';
+import type { TemplateSaveContext, WorkoutService } from '../services/workout-service';
 
 interface WorkoutContextValue {
+  drafts: Readonly<Record<string, TemplateDraft>>;
+  setDraft(id: string, update: SetStateAction<TemplateDraft | null>): void;
+  nextDraftItemId(): number;
   service: WorkoutService;
+  logging: ReturnType<typeof useWorkoutLogging>;
   templatesVersion: number;
+  refreshTemplates(): void;
   savingTemplate: boolean;
-  saveTemplateDetails(id: string, details: TemplateDetails): Promise<WorkoutTemplate>;
+  deleteTemplate(id: string): Promise<void>;
+  saveTemplate(id: string | null, content: TemplateContent<TemplateSetInput>): Promise<WorkoutTemplate>;
 }
 
 const WorkoutContext = createContext<WorkoutContextValue | null>(null);
 
 export function WorkoutProvider({ service, children }: PropsWithChildren<{ service: WorkoutService }>) {
+  const logging = useWorkoutLogging(service);
+  const [draftRecords, setDraftRecords] = useState<Record<string, { content: TemplateDraft; context: TemplateSaveContext }>>({});
+  const drafts = Object.fromEntries(Object.entries(draftRecords).map(([id, draft]) => [id, draft.content]));
+  const draftItemNumber = useRef(0);
+  const nextDraftItemId = useCallback(() => ++draftItemNumber.current, []);
+  const setDraft = useCallback((id: string, update: SetStateAction<TemplateDraft | null>) => {
+    setDraftRecords((current) => {
+      const draft = typeof update === 'function' ? update(current[id]?.content ?? null) : update;
+      const next = { ...current };
+      if (draft) next[id] = { content: draft, context: current[id]?.context ?? {} };
+      else delete next[id];
+      return next;
+    });
+  }, []);
   const [templatesVersion, setTemplatesVersion] = useState(0);
+  const refreshTemplates = useCallback(() => setTemplatesVersion((value) => value + 1), []);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const saving = useRef(false);
-  const saveTemplateDetails = useCallback(
-    async (id: string, details: TemplateDetails) => {
-      if (saving.current) throw new Error('A template is already being saved.');
-      saving.current = true;
-      setSavingTemplate(true);
-      try {
-        const template = await service.updateTemplateDetails(id, details);
-        setTemplatesVersion((value) => value + 1);
-        return template;
-      } finally {
-        saving.current = false;
-        setSavingTemplate(false);
-      }
-    },
-    [service],
-  );
+  const mutate = useCallback(async <T,>(operation: () => Promise<T>) => {
+    if (saving.current) throw new Error('A template change is already pending.');
+    saving.current = true;
+    setSavingTemplate(true);
+    try {
+      const result = await operation();
+      refreshTemplates();
+      return result;
+    } finally {
+      saving.current = false;
+      setSavingTemplate(false);
+    }
+  }, [refreshTemplates]);
+  const saveTemplate = useCallback((id: string | null, content: TemplateContent<TemplateSetInput>) =>
+    mutate(() => id === null ? service.createTemplate(content, draftRecords.new?.context)
+      : service.updateTemplate(id, content, draftRecords[id]?.context)), [mutate, service, draftRecords]);
+  const deleteTemplate = useCallback((id: string) => mutate(() => service.deleteTemplate(id)), [mutate, service]);
   return (
-    <WorkoutContext.Provider value={{ service, templatesVersion, savingTemplate, saveTemplateDetails }}>
+    <WorkoutContext.Provider value={{ drafts, setDraft, nextDraftItemId, service, logging, templatesVersion, refreshTemplates, savingTemplate, saveTemplate, deleteTemplate }}>
       {children}
     </WorkoutContext.Provider>
   );

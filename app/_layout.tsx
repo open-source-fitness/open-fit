@@ -5,35 +5,52 @@ import {
 } from 'expo-router/react-navigation';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
-import { createSampleWorkoutService } from '../src/services/sample-workout-service';
-import type { WorkoutService } from '../src/services/workout-service';
+import type { DisplayNameStore } from '../src/services/display-name-store';
+import { bundledExerciseCatalogService, type ExerciseCatalogService } from '../src/services/exercise-catalog-service';
+import { createNativeServices } from '../src/services/native-services';
 import { themePreferenceStore } from '../src/services/theme-preference-store';
+import type { WorkoutService } from '../src/services/workout-service';
+import { DisplayNameProvider, useDisplayName } from '../src/viewmodels/display-name';
+import { ExerciseCatalogProvider } from '../src/viewmodels/exercise-catalog';
 import { ThemeProvider, useTheme } from '../src/viewmodels/theme';
 import { WorkoutProvider } from '../src/viewmodels/workout-provider';
-import { createExerciseCatalogService, type ExerciseCatalogService } from '../src/services/exercise-catalog-service';
-import { ExerciseCatalogProvider } from '../src/viewmodels/exercise-catalog';
+import { chrome } from '../src/theme/palette';
+import { Button, FormError } from '../src/views/ui';
 
-export default function RootLayout({ service: providedService, catalogService: providedCatalogService }: {
-  service?: WorkoutService;
+export default function RootLayout({
+  catalogService = bundledExerciseCatalogService, displayNameStore, workoutServiceFactory,
+}: {
   catalogService?: ExerciseCatalogService;
+  displayNameStore?: DisplayNameStore;
+  workoutServiceFactory?: () => WorkoutService;
 } = {}) {
-  const [service] = useState(() => providedService ?? createSampleWorkoutService());
-  const [catalogService] = useState(() => providedCatalogService ?? createExerciseCatalogService((url) => fetch(url)));
+  const [services] = useState(() => {
+    const native = createNativeServices();
+    return {
+      displayNameStore: displayNameStore ?? native.displayNameStore,
+      workoutService: workoutServiceFactory?.() ?? native.workoutService,
+    };
+  });
+
   return (
-    <WorkoutProvider service={service}>
-      <ExerciseCatalogProvider service={catalogService}>
-        <ThemeProvider store={themePreferenceStore}>
-          <Navigation />
-        </ThemeProvider>
-      </ExerciseCatalogProvider>
-    </WorkoutProvider>
+    <ThemeProvider store={themePreferenceStore}>
+      <DisplayNameProvider store={services.displayNameStore}>
+        <WorkoutProvider service={services.workoutService}>
+          <ExerciseCatalogProvider service={catalogService}>
+            <Navigation />
+          </ExerciseCatalogProvider>
+        </WorkoutProvider>
+      </DisplayNameProvider>
+    </ThemeProvider>
   );
 }
 
 function Navigation() {
-  const { scheme, colors, ready } = useTheme();
+  const { scheme, colors, ready, displayFont } = useTheme();
+  const { displayName, status, retry } = useDisplayName();
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   return (
     <NavigationThemeProvider
@@ -50,13 +67,30 @@ function Navigation() {
         },
       }}
     >
-      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      {ready ? (
-        <Stack screenOptions={{ headerShown: false }} />
+      <StatusBar style={(ready && status === 'ready') || scheme === 'dark' ? 'light' : 'dark'} />
+      {ready && status === 'ready' ? (
+        <Stack screenOptions={{
+          headerShown: false,
+          headerStyle: { backgroundColor: chrome.background },
+          headerTintColor: chrome.text,
+          headerShadowVisible: false,
+          headerTitleStyle: displayFont ? { fontFamily: displayFont, fontSize: 24 } : undefined,
+        }}>
+          <Stack.Screen name="index" />
+          <Stack.Protected guard={displayName === null}>
+            <Stack.Screen name="onboarding" options={{ headerShown: true, title: 'Welcome' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={displayName !== null}>
+            <Stack.Screen name="(tabs)" />
+          </Stack.Protected>
+        </Stack>
       ) : (
-        <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.background }}>
-          <ActivityIndicator accessibilityLabel="Loading appearance" color={colors.text} />
-        </View>
+        <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16, backgroundColor: colors.background }}>
+          {status === 'error' ? <>
+            <FormError message="Your local data couldn’t be opened. Please try again." />
+            <Button label="Try again" onPress={retry} />
+          </> : <ActivityIndicator accessibilityLabel="Loading your settings" color={colors.text} />}
+        </SafeAreaView>
       )}
     </NavigationThemeProvider>
   );

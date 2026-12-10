@@ -2,64 +2,50 @@
 
 ## Prerequisites
 
-- Node.js 24 LTS (see `.nvmrc`) and npm. With nvm installed, run `nvm install`
-  and `nvm use` from the repository root.
-- Expo Go mobile app on an iPhone or Android device.
-- A computer and phone on the same Wi-Fi network.
+- Node.js 24 (`.nvmrc`) and npm. With nvm, run `nvm install` and `nvm use`.
+- Expo Go supporting SDK 58 on an iPhone or Android device.
+- A computer and phone on the same Wi-Fi network when using Expo Go over LAN.
 
-The app targets SDK 58 to match the Expo Go version on the review device.
-The `expo` dependency in `package.json` selects the SDK; `package-lock.json`
-records the exact installed versions. The `version` in `app.json` is the app's
-release version, not its Expo SDK version.
+> **Important:** Running development builds on Expo Go requires a reliable WiFi connection for both the computer and phone. If a reliable connection cannot be found, consider using [simulator/physical device testing](./device-review.md)
 
-Use the committed dependency versions. When upgrading the SDK, follow
-[Expo's upgrade guide](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/)
-and run `npx expo install --fix` to align native packages, then `npx expo-doctor`.
-The installed Expo Go build must support the project's SDK version. Android
-users can get matching builds from [Expo Go downloads](https://expo.dev/go).
-
-Docker, Supabase CLI, backend credentials, and a paid Apple developer membership
-are not required for the UI stub. The app uses bundled sample data and persists
-only the appearance preference across app restarts. Template metadata edits live
-in memory for the running app session.
 
 ## Install and launch
 
-For a fresh checkout, clone the project first:
+### Installing
+
+Run the following commands:
 
 ```sh
-git clone https://github.com/LibreLift/libre-lift.git
-cd libre-lift
-```
-
-From the repository root, install and launch the app:
-
-```sh
+git clone https://github.com/open-source-fitness/open-fit.git
+cd open-fit
 npm ci
-npm start
 ```
 
-`npm start` runs `expo start --go` and displays a QR code for the LAN development
-server (port 8081 by default). Keep the terminal running.
+`npm start` runs `expo start --go` on port 8081 by default. This starts a development server that allow you to run the application through Expo Go without a full app build.
 
-1. Install Expo Go on your iPhone from the App Store.
-2. Sign into the same free Expo account in Expo Go and the CLI if prompted
-   (`npx expo login`).
-3. Join the same Wi-Fi network as the development computer.
-4. Scan the QR code with the iPhone Camera and open the link in Expo Go.
-5. Allow Expo Go local network access if iOS asks.
+`npm ci` installs the dependencies exactly as they appear in `package-lock.json`. 
 
-For Android, scan the QR code from the matching Expo Go app. If testing with
-already-configured simulators/emulators, `npm run ios` and `npm run android`
-launch Expo Go there. They require Xcode or Android Studio respectively;
-physical-device testing does not.
+### Launching
 
-If LAN access fails, check local network permission, VPN, firewall, and whether
-the Wi-Fi isolates devices. Alternatively, install Expo's tunnel helper with
-`npm install --global @expo/ngrok` and run `npm start -- --tunnel`. A tunnel
-requires internet access. Stop the server with Ctrl+C.
+1. Run `npm start`. You should see something like the following output, followed by a QR Coce:
+   ```sh
+   > openfit@0.1.0 start
+   > expo start --go
+
+   Starting project at ~/../cs301r-os/open-fit
+   Starting Metro Bundler
+
+   ```
+
+2. Join the computer's Wi-Fi network. On iPhone, scan the terminal QR code with
+   Camera and open in Expo Go; on Android, scan from Expo Go.
+3. Allow local network access if prompted. 
+4. When finished, stop the server with Ctrl+C.
 
 ## Checks
+
+There are 3 main tests to run right off the bat:
+
 
 ```sh
 npm run typecheck
@@ -67,165 +53,66 @@ npm test
 npx expo-doctor
 ```
 
-The TypeScript check validates app, service, and ViewModel types. Tests cover
-navigation, template counts, metadata updates, draft/save guards, history
-expansion, and asynchronous ViewModel/theme boundaries. Controlled service
-responses exercise pending saves, failures, and retry. Expo Doctor checks
-SDK and native dependency compatibility. No CI pipeline is configured yet.
-
-To check native JavaScript bundles without a device:
-
+`npm run typecheck` ensures that  the Typescript types are correct and the project can be compiled into Javascript. Successful output shows the command info with no output:
 ```sh
-npx expo export --platform ios --platform android --output-dir dist
+> openfit@0.1.0 typecheck
+> tsc --noEmit
+
+```
+If typecheck fails, a quick fix is often installing dependencies that have been left out. Run `npm ci` again and try again. If the typecheck still fails after this, investigate and file a [bug report](https://github.com/open-source-fitness/open-fit/issues/new?template=bug_report.md)
+
+`npm test` runs the full Jest test suite. There are currently upwards of 150 automated tests, so running this can take about 30 seconds. When all tests are passing, the output will say so. 
+It is possible that some warnings will be displayed even when all tests are passing.
+
+If any tests fail, investigate and if needed, file a [bug report](https://github.com/open-source-fitness/open-fit/issues/new?template=bug_report.md)
+
+`npx expo-doctor` checks Expo dependencies. If all checks pass, it will give a short output:
+```sh
+20/20 checks passed. No issues detected!
 ```
 
-This checks bundling; it does not replace launching on a physical device.
+If not, it will give a warning like this:
+```sh
+19/20 checks passed. 1 checks failed. Possible issues detected:
+Use the --verbose flag to see more details about passed checks.
 
-## Device review
+✖ Check that packages match versions required by installed Expo SDK
 
-- Launch on Templates. Both samples show 2 exercises and 5 sets. Open their detail
-  screens and confirm the template preview footers are absent.
-- Edit a title/description and Save. Return to the list and reopen the template;
-  the saved values should remain. Cancel another edit and confirm it is discarded.
-- With an unsaved draft, switch tabs and return; the draft should remain. Back or
-  swipe prompts Discard changes / Keep editing. Check the fields remain reachable
-  with the keyboard open and with increased text size.
-- Switch to Workouts and open a session. Exercise sections start collapsed; expand
-  them to compare target and recorded sets. Expansion survives tab changes, while
-  returning to the list and opening a session again starts collapsed.
-- Open Account → Settings. Select Light, Dark, and System; navigation and screen
-  colors should follow the selection. For System, change the phone's appearance.
-- Reload the app and confirm the selected appearance is retained.
-- Open Account → Sign in to see the account-access placeholder.
-- Open Templates → Exercise catalog with internet access. Confirm the loading
-  indicator gives way to alphabetically ordered live exercises, grouped primary
-  and secondary muscles, and equipment. Search names using different casing and
-  choose a muscle group; both controls should narrow the results together, using
-  primary targets only. Clear a no-match result to restore all exercises without
-  reloading. Scroll the full list, open the RepDB
-  credit link, and check both themes. Switch tabs and return to retain the open
-  catalog and its search/filter state; Back and reopening resets the controls
-  and starts a fresh request. With networking unavailable,
-  confirm the clear failure message and Back control; no Retry button is provided.
-- Tap a catalog exercise to open detail. Confirm its large images are uncropped;
-  swipe between Start/Peak images or use Previous/Next, and check the position
-  label. Main-only illustrations have no pair controls. Read muscle groups,
-  equipment, and numbered instructions below. Back should restore list position,
-  search, and filter without loading again. Verify both themes, increased text
-  size, image loading/failure placeholders, and that one failed pose leaves the
-  other pose and exercise information available. Reload on a detail route to
-  confirm Open catalog starts a fresh visit.
+...
 
-Sample exercises and history are fixed fixtures. Template title/description edits
-reset to the bundled values in a fresh app session; a normal tab change or screen
-reopening does not reset them. Authentication, full template editing, workout
-logging, template exercise selection, and backend persistence remain in their
-feature tasks. The standalone exercise catalog loads real RepDB data; it does not
-change the sample templates or history.
+5 packages out of date.
+Advice:
+Use 'npx expo install --check' to review and upgrade your dependencies.
+To ignore specific packages, add them to "expo.install.exclude" in package.json. Learn more.
+```
+
+Like it suggests, run `npx expo install --check` to check installed package versions against the
+project's Expo SDK. That command should give something like this:
+
+```
+The following packages should be updated for best compatibility with the installed expo version:
+  ...
+Your project may not work correctly until you install the expected versions of the packages.
+? Fix dependencies? › (Y/n)
+```
+Enter `Y` and wait for the dependencies to install. Then run `npx expo-doctor` again. This should give a passing output now. If it doesn't, investigate and file an [issue](https://github.com/open-source-fitness/open-fit/issues/new?template=bug_report.md). 
 
 ## Frontend structure
 
-- `app/`: Expo Router tabs and nested stacks. Templates is the initial tab.
-- `src/views/`: Native screen components; they render ViewModel state.
-- `src/viewmodels/`: Hooks for asynchronous loading, retry, cancellation, and theme state.
-- `src/models/`: Readonly template/session types. Sessions store independent snapshots.
-- `src/services/`: Async workout interface, sample implementation, and preference storage.
-- `src/theme/`: Shared light/dark color tokens based on the chosen palette.
+This is a brief overview of the frontend architecture:
 
-The root layout creates the session-local workout service and injects it with the
-preference store. The workout provider refreshes template reads after successful
-metadata updates and exposes the save-in-progress state used by navigation. To integrate
-real data, implement `WorkoutService` and replace the injected implementation;
-views never import fixtures. Loading, errors, retry, empty lists, and missing
-detail records are supported. Sample weights use pounds (`lb`).
+- `app/`: Defines app screens, tabs, and the React views used
+- `src/views/`: React UI code used in the `app/` directory
+- `src/viewmodels/`: Business logic for dynamic data like display name, theme, loading/retry, catalog, and template drafts. This is what calls services when persisted data needs to be retrieved.
+- `src/models/`:  Defines Typescript types and shared methods for templates, sessions, exercises, snapshots, and validation.
+- `src/services/`: Makes DB calls for templates and sessions. Stores sample workout history, bundled RepDB exercise info, and appearance settings.
+- `src/theme/`: Shared light/dark colors for different appearance modes.
 
-The root also injects a separate exercise catalog service. Its construction API
-accepts an HTTP request function: production supplies real HTTP, while route tests
-supply controlled responses through the same API. The catalog ViewModel uses the
-existing mapper, presents familiar muscle groups, and retains results only for
-the open screen. The temporary route uses a virtualized list rather than loading
-the catalog into the sample workout service. Catalog caching and retry are deferred.
-The detail route shares only the selected record from the mounted catalog list;
-it does not independently fetch the catalog. Images use native loading/error
-events and do not change the catalog service's result.
+## Historical backend
 
-These instructions provide the runnable setup requested by [#38](https://github.com/LibreLift/libre-lift/issues/38)
-and the frontend portion of [#13](https://github.com/LibreLift/libre-lift/issues/13).
-Backend setup for contributions and future service integration is documented below.
+Originally this project was using Supabase for cloud hosting, before transitioning to a local-online architecture. See the [historical backend notes](maintainers.md) for information about the former
+Supabase workflow and its verification records in Git history.
 
-## Backend setup
+## Development with real App Builds
 
-Supabase provides the database and backend services. This setup is for backend
-contributions and future service integration; it is optional for the UI stub.
-
-### Configure the hosted connection
-
-Copy `.env.example` to a new file named `.env` in the same folder. In `.env`:
-
-1. Keep the supplied `EXPO_PUBLIC_SUPABASE_URL`.
-2. Ask a maintainer for the development project's **publishable key** and replace
-   `replace-with-project-publishable-key` with it.
-
-You do not need a Supabase account or dashboard access. Use only the publishable
-key; database passwords and secret/service-role keys must never go in app settings.
-Git ignores `.env`, so your settings stay on your computer.
-
-### Check the backend
-
-Open this URL in your browser:
-
-<https://jibzcwwursyzvvthazby.supabase.co/functions/v1/health>
-
-You should see `{"status":"ok"}`. This confirms the hosted health function is
-reachable; it does not test your app settings or database access. If it fails,
-ask a maintainer to check the deployment.
-
-The current UI stub uses sample data and does not read these settings. Service
-integration will connect workout reads and writes to the development backend.
-
-### Optional: run your own local backend
-
-Use this when testing backend changes without affecting the shared deployment.
-It needs no hosted credentials. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/),
-open it, and wait until it reports that its engine is running.
-
-In your project terminal, run:
-
-```sh
-npx --yes supabase@3.1.0 start
-npx --yes supabase@3.1.0 status
-npx --yes supabase@3.1.0 db query --read-only 'select 1 as connected'
-```
-
-`npx` downloads and runs our required Supabase CLI version, **3.1.0**. The first
-start downloads service images and can take several minutes. The final command
-should return `connected: 1`, confirming the local database works.
-
-To point the app at this backend, change **both** values in `.env`: set the URL
-to `http://127.0.0.1:54321` and use the local publishable key shown by `status`.
-For an Android emulator, use `http://10.0.2.2:54321`; for a physical phone, use
-your computer's LAN IP instead of `127.0.0.1`, on the same trusted network.
-Restart Expo after changing these values when testing backend integrations.
-
-To check the local health function, run this in a second terminal in the project:
-
-```sh
-npx --yes supabase@3.1.0 functions serve health
-```
-
-Open <http://127.0.0.1:54321/functions/v1/health> in your browser. Expect
-`{"status":"ok"}`. Local database browsing is at <http://127.0.0.1:54323>;
-local test emails appear at <http://127.0.0.1:54324>.
-
-When finished, press Ctrl-C in the function terminal, then stop the backend:
-
-```sh
-npx --yes supabase@3.1.0 stop
-```
-
-Stopping preserves local data. If startup cannot connect to Docker, check that
-Docker Desktop is running (`docker info`). If ports are busy, stop any other
-local Supabase stack first. Keep local services on a trusted network.
-
-For backend contributions, see the [local migration workflow](../supabase/migrations/README.md).
-Hosted administration and deployments are covered in the [maintainer guide](maintainers.md).
+To test real app builds rather than development build on Expo Go, follow the steps in the [device review](./device-review.md) documentation

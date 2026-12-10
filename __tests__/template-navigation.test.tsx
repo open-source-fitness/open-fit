@@ -1,3 +1,4 @@
+import { renderLocalRouter, namedDisplayStore } from '../test-support/local-router';
 import { Alert } from 'react-native';
 import { act, fireEvent, renderRouter, screen, testRouter, waitFor } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
@@ -7,9 +8,9 @@ import type { WorkoutService } from '../src/services/workout-service';
 afterEach(() => jest.restoreAllMocks());
 
 test('inline template edits save to both detail and list, while Cancel discards changes', async () => {
-  await renderRouter('./app');
+  await renderLocalRouter();
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Edit template details' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Edit Template' }));
   expect(screen.getByText('Bench press')).toBeVisible();
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Push and pull');
   await fireEvent.changeText(screen.getByLabelText('Template description'), '');
@@ -18,21 +19,21 @@ test('inline template edits save to both detail and list, while Cancel discards 
   expect(screen.queryByLabelText('Template title')).toBeNull();
   await testRouter.back('/templates');
   await fireEvent.press(await screen.findByRole('button', { name: /Push and pull/ }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Edit template details' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Discard me');
   await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.getByText('Push and pull')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'Edit template details' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   expect(screen.getByDisplayValue('Push and pull')).toBeVisible();
 });
 
 test('drafts survive tab changes and Back requires an explicit discard choice', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  const app = await renderRouter('./app');
+  const app = await renderLocalRouter();
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Edit template details' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'My draft');
-  await fireEvent.press(screen.getByRole('button', { name: /^Workouts, tab/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByDisplayValue('My draft')).toBeVisible();
   await testRouter.back();
@@ -58,7 +59,7 @@ test('drafts survive tab changes and Back requires an explicit discard choice', 
   );
   await waitFor(() => expect(app.getPathname()).toBe('/templates'));
   await fireEvent.press(screen.getByRole('button', { name: /Upper body/ }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Edit template details' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   expect(screen.getByDisplayValue('Upper body')).toBeVisible();
 });
 
@@ -71,28 +72,28 @@ test('saving locks fields and all navigation, then a failed save restores the dr
   let first = true;
   const service: WorkoutService = {
     ...storage,
-    async updateTemplateDetails(id, details) {
+    async updateTemplate(id, details) {
       if (first) {
         first = false;
         await pending;
       }
-      return storage.updateTemplateDetails(id, details);
+      return storage.updateTemplate(id, details);
     },
   };
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const app = await renderRouter({
     appDir: './app',
-    overrides: { _layout: () => <RootLayout service={service} /> },
-  });
+    overrides: { _layout: () => <RootLayout workoutServiceFactory={() => service} displayNameStore={namedDisplayStore} /> },
+  }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Edit template details' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Retry this title');
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
   expect(screen.getByLabelText('Template title')).toBeDisabled();
   expect(screen.getByLabelText('Template description')).toBeDisabled();
-  const workouts = screen.getByRole('button', { name: /^Workouts, tab/ });
+  const workouts = screen.getByRole('button', { name: /^History, tab/ });
   expect(workouts).toBeDisabled();
   await fireEvent.press(workouts);
   await testRouter.back();
@@ -103,10 +104,58 @@ test('saving locks fields and all navigation, then a failed save restores the dr
   await act(async () => rejectSave(new Error('Offline')));
   expect(await screen.findByText('Your changes couldn’t be saved. Please try again.')).toBeVisible();
   expect(screen.getByDisplayValue('Retry this title')).toBeVisible();
-  expect(screen.getByRole('button', { name: /^Workouts, tab/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /^History, tab/ })).toBeEnabled();
   expect(screen.getByLabelText('Template title')).toBeEnabled();
   await fireEvent.press(screen.getByRole('button', { name: 'Retry save' }));
   expect(await screen.findByText('Retry this title')).toBeVisible();
   await testRouter.back('/templates');
   expect(await screen.findByRole('button', { name: /Retry this title/ })).toBeVisible();
+});
+
+test('edit set targets, append a copied set, remove an exercise and reopen the saved template', async () => {
+  await renderLocalRouter();
+  await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
+  await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '0.5');
+  await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '12');
+  await fireEvent.press(screen.getByRole('button', { name: 'Add set' }));
+  expect(screen.getByLabelText('Exercise 1 set 4 weight (lb)')).toHaveDisplayValue('115');
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 2' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Bench press' }));
+  expect(await screen.findByLabelText('Set 1: 12 reps × 0.5 lb')).toBeVisible();
+  await testRouter.back();
+  await testRouter.back('/templates');
+  expect(await screen.findByRole('button', { name: /Upper body.*1 exercise · 4 sets/ })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /Upper body/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Bench press' }));
+  expect(await screen.findByLabelText('Set 1: 12 reps × 0.5 lb')).toBeVisible();
+  expect(screen.queryByText('Dumbbell row')).toBeNull();
+});
+
+test('incomplete targets and empty exercises remain drafts until corrected', async () => {
+  await renderLocalRouter();
+  await fireEvent.press(await screen.findByRole('button', { name: /Upper body/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Template' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
+  await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '');
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByText(/enter a weight of zero or more/)).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Sets for exercise 1' }));
+  expect(screen.getByLabelText('Exercise 1 set 1 weight (lb)')).toHaveDisplayValue('');
+  await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 weight (lb)'), '0');
+  await fireEvent.changeText(screen.getByLabelText('Exercise 1 set 1 reps'), '1.5');
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Retry save' }));
+  expect(screen.getByText(/positive whole number of reps/)).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 2' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove exercise 1' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Retry save' }));
+  expect(screen.getByText('Add at least one exercise.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Bench press' }));
+  expect(await screen.findByLabelText('Set 1: 8 reps × 95 lb')).toBeVisible();
 });

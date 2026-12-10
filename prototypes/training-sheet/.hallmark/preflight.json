@@ -1,0 +1,10 @@
+{
+  "scanned": "2026-11-21",
+  "findings": {
+    "product": "LibreLift, an Expo app for workout templates and session history (docs/design.md)",
+    "scope": "Issue #135 asks for a distinctive and intuitive UI. The requested concept starts from scratch.",
+    "content": "Existing workout fixtures and domain terminology (src/services/sample-workout-service.ts and GLOSSARY.md)"
+  },
+  "preserve": ["Training concepts", "Fixed-weight set targets", "Independent session history"],
+  "introduce": ["Standalone mobile-first prototype", "Sport theme", "Ruled set sheet"]
+}

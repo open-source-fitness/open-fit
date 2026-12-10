@@ -1,123 +1,176 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useExerciseCatalogViewModel, type CatalogExerciseSummary } from '../viewmodels/exercise-catalog';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import type { CatalogExercise } from '../models/exercise';
+import { controlRadius, screenGutter } from '../theme/palette';
+import { useExerciseCatalogViewModel } from '../viewmodels/exercise-catalog';
+import { useTemplateCatalogSelection } from '../viewmodels/template-editor';
 import { useTheme } from '../viewmodels/theme';
 import { Button, Card, Copy } from './ui';
 import { CatalogExerciseFacts, catalogExerciseFacts } from './catalog-exercise-facts';
+import { ExerciseThumbnail } from './exercise-thumbnail';
 
 export function ExerciseCatalogScreen() {
   const { state, query, setQuery, groups, selectedGroup, setSelectedGroup, selectExercise } = useExerciseCatalogViewModel();
   const [filterOpen, setFilterOpen] = useState(false);
   const { colors } = useTheme();
   const router = useRouter();
+  const { draftId } = useLocalSearchParams<{ draftId?: string }>();
+  const headerHeight = useHeaderHeight();
+  const selection = useTemplateCatalogSelection(draftId);
+  const [checkedExercises, setCheckedExercises] = useState(() => new Map<string, CatalogExercise>());
+  const count = checkedExercises.size;
+
+  function toggleExercise(exercise: CatalogExercise) {
+    setCheckedExercises((current) => {
+      const next = new Map(current);
+      if (next.has(exercise.catalogId)) next.delete(exercise.catalogId);
+      else next.set(exercise.catalogId, exercise);
+      return next;
+    });
+  }
+
   return (
-    <SafeAreaView edges={['left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <FlatList
-        keyboardShouldPersistTaps="handled"
-        data={state.status === 'ready' ? state.exercises : []}
-        keyExtractor={(item) => item.exercise.catalogId}
-        renderItem={({ item }) => (
-          <Pressable accessibilityRole="button" accessibilityLabel={`View ${item.exercise.name}. ${catalogExerciseFacts(item).join('. ')}`} onPress={() => {
-            selectExercise(item);
-            router.push({ pathname: '/templates/catalog-exercise', params: { catalogId: item.exercise.catalogId } });
-          }}>
-            <CatalogExerciseCard item={item} />
-          </Pressable>
-        )}
-        contentContainerStyle={styles.list}
-        ItemSeparatorComponent={ExerciseSeparator}
-        ListEmptyComponent={state.status === 'ready' ? (
-          <Card>
-            <Copy>No matching exercises</Copy>
-            <Button label="Clear search and filter" onPress={() => { setQuery(''); setSelectedGroup(null); setFilterOpen(false); }} />
-          </Card>
-        ) : undefined}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <Copy kind="title">Exercise catalog</Copy>
-            <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://repdb.co')} style={styles.credit}>
-              <Text style={{ color: colors.text, fontSize: 15, textDecorationLine: 'underline' }}>Exercise data by RepDB</Text>
-            </Pressable>
-            {state.status === 'loading' ? <ActivityIndicator accessibilityLabel="Loading exercise catalog" color={colors.text} /> : null}
-            {state.status === 'failure' ? (
-              <Card>
-                <Copy>We couldn’t load the exercise catalog.</Copy>
-                <Button label="Back" onPress={() => router.back()} />
-              </Card>
-            ) : null}
-            {state.status === 'ready' && state.rejectedRecords > 0 ? <Copy kind="muted">Some exercises couldn’t be loaded</Copy> : null}
-            {state.status === 'ready' ? (
-              <>
-              <TextInput
-                accessibilityRole="search"
-                accessibilityLabel="Search exercises"
-                placeholder="Search exercises"
-                placeholderTextColor={colors.secondary}
-                value={query}
-                onChangeText={setQuery}
-                autoCorrect={false}
-                style={[styles.search, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Muscle group: ${selectedGroup ?? 'All muscles'}`}
-                accessibilityState={{ expanded: filterOpen }}
-                onPress={() => setFilterOpen((open) => !open)}
-                style={[styles.search, { borderColor: colors.border, backgroundColor: colors.surface }]}
-              >
-                <Copy>Muscle group: {selectedGroup ?? 'All muscles'} {filterOpen ? '▴' : '▾'}</Copy>
+    <KeyboardAvoidingView style={styles.catalog} keyboardVerticalOffset={headerHeight}
+      behavior={draftId && Platform.OS === 'ios' ? 'padding' : undefined}>
+      <SafeAreaView edges={['left', 'right', 'bottom']} style={[styles.catalog, { backgroundColor: colors.background }]}>
+        <FlatList
+          style={styles.catalog}
+          keyboardShouldPersistTaps="handled"
+          data={state.status === 'ready' ? state.exercises : []}
+          keyExtractor={(item) => item.exercise.catalogId}
+          renderItem={({ item }) => {
+            const { exercise } = item;
+            const checked = checkedExercises.has(exercise.catalogId);
+            return (
+              <View style={[styles.item, { borderColor: colors.border }]}>
+                {draftId ? (
+                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Select ${exercise.name}`}
+                    accessibilityState={{ checked, disabled: !selection.available }} disabled={!selection.available}
+                    onPress={() => toggleExercise(exercise)}
+                    style={({ pressed }) => [styles.checkbox, { opacity: pressed || !selection.available ? 0.6 : 1 }]}>
+                    <View style={[styles.checkboxIndicator, {
+                      borderColor: checked ? colors.accent : colors.secondary,
+                      backgroundColor: checked ? colors.accent : colors.background,
+                    }]}>
+                      {checked && <Ionicons name="checkmark" size={18} color={colors.onAccent} accessible={false} />}
+                    </View>
+                  </Pressable>
+                ) : null}
+                <Pressable accessibilityRole="button" accessibilityLabel={`View ${exercise.name}. ${catalogExerciseFacts(item).join('. ')}`}
+                  style={({ pressed }) => [styles.itemLink, { backgroundColor: pressed ? colors.surfaceStrong : undefined }]}
+                  onPress={() => {
+                    selectExercise(item);
+                    router.push({ pathname: '/templates/catalog-exercise', params: { catalogId: exercise.catalogId } });
+                  }}>
+                  <ExerciseThumbnail images={exercise.images} />
+                  <View style={styles.itemContent}>
+                    <Copy kind="heading">{exercise.name}</Copy>
+                    <CatalogExerciseFacts item={item} />
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.secondary} accessible={false} />
+                </Pressable>
+              </View>
+            );
+          }}
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={state.status === 'ready' ? (
+            <Card>
+              <Copy>No matching exercises</Copy>
+              <Button label="Clear search and filter" onPress={() => { setQuery(''); setSelectedGroup(null); setFilterOpen(false); }} />
+            </Card>
+          ) : undefined}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <Copy kind="title">Exercise catalog</Copy>
+              <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://repdb.co')} style={styles.credit}>
+                <Text style={{ color: colors.text, fontSize: 15, textDecorationLine: 'underline' }}>Exercise data by RepDB</Text>
               </Pressable>
-              {filterOpen ? (
-                <View style={styles.groups}>
-                  {[null, ...groups].map((group) => (
-                    <Pressable
-                      key={group ?? 'all'}
-                      accessibilityRole="button"
-                      accessibilityLabel={group ?? 'All muscles'}
-                      accessibilityState={{ selected: selectedGroup === group }}
-                      onPress={() => { setSelectedGroup(group); setFilterOpen(false); }}
-                      style={[styles.group, {
-                        borderColor: colors.border,
-                        backgroundColor: selectedGroup === group ? colors.selected : colors.surface,
-                      }]}
-                    >
-                      <Text style={{ color: selectedGroup === group ? colors.onSelected : colors.text, fontSize: 16 }}>
-                        {group ?? 'All muscles'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+              {state.status === 'loading' ? <ActivityIndicator accessibilityLabel="Loading exercise catalog" color={colors.text} /> : null}
+              {state.status === 'failure' ? (
+                <Card>
+                  <Copy>We couldn’t load the exercise catalog.</Copy>
+                  <Button label="Back" onPress={() => router.back()} />
+                </Card>
               ) : null}
-              </>
-            ) : null}
+              {state.status === 'ready' && state.rejectedRecords > 0 ? <Copy kind="muted">Some exercises couldn’t be loaded</Copy> : null}
+              {state.status === 'ready' ? (
+                <>
+                  <TextInput
+                    accessibilityRole="search"
+                    accessibilityLabel="Search exercises"
+                    placeholder="Search exercises"
+                    placeholderTextColor={colors.secondary}
+                    value={query}
+                    onChangeText={setQuery}
+                    autoCorrect={false}
+                    style={[styles.search, { color: colors.text, backgroundColor: colors.background, borderColor: colors.secondary }]}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Muscle group: ${selectedGroup ?? 'All muscles'}`}
+                    accessibilityState={{ expanded: filterOpen }}
+                    onPress={() => setFilterOpen((open) => !open)}
+                    style={[styles.search, { borderColor: colors.secondary, backgroundColor: colors.surface }]}
+                  >
+                    <Copy>Muscle group: {selectedGroup ?? 'All muscles'} {filterOpen ? '▴' : '▾'}</Copy>
+                  </Pressable>
+                  {filterOpen ? (
+                    <View style={styles.groups}>
+                      {[null, ...groups].map((group) => (
+                        <Pressable
+                          key={group ?? 'all'}
+                          accessibilityRole="button"
+                          accessibilityLabel={group ?? 'All muscles'}
+                          accessibilityState={{ selected: selectedGroup === group }}
+                          onPress={() => { setSelectedGroup(group); setFilterOpen(false); }}
+                          style={[styles.group, {
+                            borderColor: colors.border,
+                            backgroundColor: selectedGroup === group ? colors.surfaceStrong : colors.surface,
+                          }]}
+                        >
+                          <Text style={{ color: colors.text, fontSize: 16 }}>
+                            {group ?? 'All muscles'}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+          }
+        />
+        {draftId && state.status === 'ready' ? (
+          <View style={[styles.footer, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+            <View style={styles.footerContent} accessibilityLiveRegion="polite">
+              <Button label={count ? `Add ${count} ${count === 1 ? 'exercise' : 'exercises'}` : 'Add exercises'}
+                variant="primary" disabled={!selection.available || count === 0}
+                onPress={() => selection.add([...checkedExercises.values()])} />
+            </View>
           </View>
-        }
-      />
-    </SafeAreaView>
+        ) : null}
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
-}
-
-function CatalogExerciseCard({ item }: { item: CatalogExerciseSummary }) {
-  return (
-    <Card>
-      <Copy kind="heading">{item.exercise.name}</Copy>
-      <CatalogExerciseFacts item={item} />
-    </Card>
-  );
-}
-
-function ExerciseSeparator() {
-  return <View style={styles.separator} />;
 }
 
 const styles = StyleSheet.create({
-  list: { padding: 24, paddingBottom: 32, maxWidth: 700, width: '100%', alignSelf: 'center' },
-  header: { gap: 20, paddingBottom: 20 },
+  catalog: { flex: 1 },
+  list: { paddingHorizontal: screenGutter, paddingTop: 24, paddingBottom: 32, maxWidth: 700, width: '100%', alignSelf: 'center' },
+  header: { gap: 12, paddingBottom: 16 },
   credit: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' },
-  separator: { height: 20 },
-  search: { borderWidth: 1, borderRadius: 10, padding: 12, minHeight: 48, fontSize: 16 },
+  item: { borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center' },
+  itemLink: { flex: 1, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  itemContent: { flex: 1, gap: 4 },
+  checkbox: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  checkboxIndicator: { width: 24, height: 24, borderWidth: 1, borderRadius: controlRadius, alignItems: 'center', justifyContent: 'center' },
+  footer: { paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  footerContent: { paddingHorizontal: screenGutter, maxWidth: 700, width: '100%', alignSelf: 'center' },
+  search: { borderWidth: 1, borderRadius: controlRadius, padding: 12, minHeight: 48, fontSize: 16 },
   groups: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  group: { borderWidth: 1, borderRadius: 10, padding: 12, minHeight: 48, justifyContent: 'center' },
+  group: { borderWidth: 1, borderRadius: controlRadius, padding: 12, minHeight: 48, justifyContent: 'center' },
 });

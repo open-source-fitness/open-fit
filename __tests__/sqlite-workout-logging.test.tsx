@@ -1,0 +1,676 @@
+/// <reference types="node" />
+
+import { randomUUID as mockRandomUUID } from 'node:crypto';
+import { AccessibilityInfo, Alert, Animated } from 'react-native';
+import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
+import RootLayout from '../app/_layout';
+import type { TemplateExercise } from '../src/models/workout';
+import { createLocalDatabase } from '../src/services/local-database';
+import { createSqliteWorkoutService } from '../src/services/sqlite-workout-service';
+import { namedDisplayStore } from '../test-support/local-router';
+import { setupSqliteRouteHarness } from '../test-support/sqlite-route';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => mockRandomUUID() }));
+
+const { closeConnections, openDatabase, service } = setupSqliteRouteHarness();
+
+test('starts a SQLite workout from Home and reopens its result from Recent Activity', async () => {
+  const storage = service();
+  const bench: TemplateExercise = {
+    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
+    equipment: { kind: 'required', name: 'Barbell' }, instructions: ['Lower the bar slowly.'],
+    images: { preferred: 'pair', pair: { start: 'https://example.org/start.webp', peak: 'https://example.org/peak.webp' } },
+    sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }],
+  };
+  await storage.createTemplate({
+    title: 'Home plan', description: '', exercises: [bench, {
+      ...bench, id: 'row', catalogId: 'repdb:row', name: 'Barbell row', images: undefined, instructions: undefined,
+    }],
+  });
+  const app = await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
+  });
+  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  expect(app.getPathname()).toBe('/home/start-workout');
+  await fireEvent.press(await screen.findByRole('button', { name: /^Home plan/ }));
+  expect(await screen.findByRole('button', { name: /^Bench press.*0 of 1 set recorded/ })).toBeVisible();
+  expect(app.getPathname()).toBe('/templates/active-workout');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  const thumbnailOptions = { includeHiddenElements: true };
+  const startSource = [{ uri: 'https://example.org/start.webp' }];
+  expect(screen.getByTestId('exercise-thumbnail', thumbnailOptions)).toHaveProp('source', startSource);
+  await fireEvent.press(screen.getByRole('button', { name: /^Bench press\./ }));
+  expect(await storage.getActiveSession()).toMatchObject({ ok: true, session: { title: 'Home plan', status: 'active' } });
+  expect(screen.getByRole('button', { name: 'Previous set' })).toBeDisabled();
+  expect(screen.getByRole('image', { name: 'Bench press — Start image' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Next image' })).toBeNull();
+  await fireEvent(screen.getByLabelText('Exercise images'), 'momentumScrollEnd', {
+    nativeEvent: { layoutMeasurement: { width: 320 }, contentOffset: { x: 320 } },
+  });
+  expect(screen.getByRole('image', { name: 'Bench press — Peak image' })).toBeVisible();
+  expect(screen.queryByText('1. Lower the bar slowly.')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Instructions', expanded: false }));
+  expect(screen.getByText('1. Lower the bar slowly.')).toBeVisible();
+  await fireEvent.press(await screen.findByRole('checkbox', { name: 'Record set 1' }));
+  expect(await screen.findByRole('button', { name: /^Bench press.*1 of 1 set recorded/ })).toBeVisible();
+  expect(app.getPathname()).toBe('/templates/active-workout');
+  await fireEvent.press(screen.getByRole('button', { name: /^Bench press\./ }));
+  expect(await screen.findByRole('checkbox', { name: 'Record set 1', checked: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Next set' })).toBeDisabled();
+  const reps = screen.getByLabelText('Set 1 actual reps');
+  await fireEvent.changeText(reps, '9');
+  await fireEvent(reps, 'blur');
+  expect(await storage.getActiveSession()).toMatchObject({ session: { exercises: [
+    { sets: [{ actualReps: 9 }] }, expect.anything(),
+  ] } });
+  expect(app.getPathname()).toBe('/templates/active-exercise');
+  await testRouter.back();
+  await fireEvent.press(screen.getByRole('button', { name: /^Barbell row\./ }));
+  await fireEvent.press(await screen.findByRole('checkbox', { name: 'Record set 1' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Complete workout' }));
+  await screen.findByText(/Completed.*min/);
+  const [completed] = await storage.listSessions();
+  await fireEvent.press(screen.getByRole('button', { name: /^Home, tab/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Home plan.*Completed/ }));
+  expect(app.getPathname()).toBe(`/workouts/${completed.id}`);
+  const thumbnail = await screen.findByTestId('exercise-thumbnail', thumbnailOptions);
+  expect(thumbnail).toHaveProp('source', startSource);
+  await fireEvent(thumbnail, 'error', { nativeEvent: { error: 'Image unavailable' } });
+  expect(screen.queryByTestId('exercise-thumbnail', thumbnailOptions)).toBeNull();
+  expect(screen.getByRole('button', { name: /^Bench press,/ })).toBeVisible();
+});
+
+test('history retries failed reads and shows only recorded sets with their original numbering', async () => {
+  let now = '2026-11-28T15:00:00.000Z';
+  const storage = createSqliteWorkoutService(
+    createLocalDatabase(() => openDatabase('training.db')), mockRandomUUID, () => new Date(now),
+  );
+  const bench: TemplateExercise = {
+    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: ['Pectoralis major'], secondaryMuscles: ['Triceps'],
+    equipment: { kind: 'required', name: 'Barbell' },
+    sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }, { setNumber: 2, targetWeight: 105, targetReps: 6 }],
+  };
+  const template = await storage.createTemplate({
+    title: 'Morning training', description: '',
+    exercises: [bench, { ...bench, id: 'row', catalogId: 'repdb:row', name: 'Barbell row' }],
+  });
+  const start = async (operationId: string) => {
+    const result = await storage.startSession({ templateId: template.id, operationId });
+    if (!result.ok) throw new Error(result.code);
+    return result.session;
+  };
+  const first = await start('first');
+  now = '2026-11-28T15:10:00.000Z';
+  expect(await storage.finalizeSession({ sessionId: first.id, outcome: 'stopped' })).toMatchObject({ ok: true });
+  await storage.updateTemplateDetails(template.id, { title: 'Afternoon training', description: '' });
+  const second = await start('second');
+  await storage.saveSessionSet({
+    sessionId: second.id, sessionExerciseId: second.exercises[0].id, setNumber: 2,
+    operationId: 'attempt', expectedVersion: 0, actualReps: 0, actualWeight: 97.5,
+  });
+  now = '2026-11-28T15:35:00.000Z';
+  expect(await storage.finalizeSession({ sessionId: second.id, outcome: 'completed' })).toMatchObject({ ok: true });
+  await storage.updateTemplateDetails(template.id, { title: 'Active training', description: '' });
+  const active = await start('third');
+  closeConnections();
+
+  const failedReads = new Set<string>();
+  const reopened = service(undefined, sql => {
+    if (!sql.includes("WHERE status IN ('completed', 'stopped')") || failedReads.has(sql)) return;
+    failedReads.add(sql);
+    throw new Error('Workout history temporarily unavailable');
+  });
+  const app = await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
+  }, { initialUrl: '/workouts' });
+  expect(await screen.findByText('We couldn’t load this. Please try again.')).toBeVisible();
+  expect(screen.queryByText('No workouts yet.')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  const completed = await screen.findByRole('button', { name: /Afternoon training.*Completed.*25 min/ });
+  const stopped = screen.getByRole('button', { name: /Morning training.*Stopped.*10 min/ });
+  expect(screen.getAllByRole('button', { name: /training\./ })).toEqual([completed, stopped]);
+  expect(screen.queryByText('Active training')).toBeNull();
+  expect(screen.queryByText('Sample workouts')).toBeNull();
+
+  await fireEvent.press(completed);
+  expect(app.getPathname()).toBe(`/workouts/${second.id}`);
+  expect(await screen.findByText('We couldn’t load this. Please try again.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText(/Completed.*25 min/)).toBeVisible();
+  expect(screen.queryByText('Barbell row')).toBeNull();
+  expect(screen.queryByText(/Primary muscles|Secondary muscles/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Bench press, 1 set, Equipment · Barbell', expanded: false }));
+  expect(screen.getByText('Attempted')).toBeVisible();
+  expect(screen.getByText('0 reps × 97.5 lb')).toBeVisible();
+  expect(screen.getByLabelText('Set 2. Target: 6 reps × 105 lb. Recorded: Attempted, 0 reps × 97.5 lb.')).toBeVisible();
+  expect(screen.queryByLabelText(/^Set 1\./)).toBeNull();
+  expect(screen.queryByText('Unrecorded')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: /^Bench press,/, expanded: true }));
+  expect(screen.queryByText('Attempted')).toBeNull();
+
+  await testRouter.back('/workouts');
+  await fireEvent.press(screen.getByRole('button', { name: /Morning training.*Stopped/ }));
+  expect(await screen.findByText('No sets were recorded.')).toBeVisible();
+  expect(screen.queryByText('Bench press')).toBeNull();
+  await testRouter.back('/workouts');
+  await fireEvent.press(screen.getByRole('button', { name: /^Settings, tab/ }));
+  expect(await reopened.finalizeSession({ sessionId: active.id, outcome: 'stopped' })).toMatchObject({ ok: true });
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
+  expect(await screen.findByRole('button', { name: /Active training.*Stopped/ })).toBeVisible();
+});
+
+test('starts, browses, resumes, and discards an empty workout, retrying lost responses', async () => {
+  let loseResponse = false;
+  const storage = service(() => {
+    if (!loseResponse) return false;
+    loseResponse = false;
+    return true;
+  });
+  const bench: TemplateExercise = {
+    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
+    equipment: { kind: 'required', name: 'Barbell' },
+    sets: [{ setNumber: 1, targetWeight: 95, targetReps: 8 }],
+  };
+  const plan = { title: 'Training plan', description: '', exercises: [
+    bench, { ...bench, id: 'row', name: 'Barbell row', sets: [
+      ...bench.sets, { setNumber: 2, targetWeight: 105, targetReps: 6 },
+    ] },
+  ] };
+  await storage.createTemplate(plan);
+  await storage.createTemplate({ ...plan, title: 'Another plan' });
+  await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
+  });
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  loseResponse = true;
+  await fireEvent.press(await screen.findByRole('button', { name: /^Training plan/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Retry start' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Barbell row\./ }));
+  expect(await screen.findByText('Barbell row')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Previous set' })).toBeDisabled();
+  expect(screen.getByLabelText(/^Elapsed time/)).toBeVisible();
+  await nextSet();
+  expect(await screen.findByText('6 reps × 105 lb')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Next set' })).toBeDisabled();
+  await testRouter.back();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Templates' }));
+
+  const resume = await screen.findByRole('button', { name: 'Resume workout' });
+  expect(resume).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Home, tab/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
+
+  const complete = () => fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
+  await screen.findByRole('button', { name: 'Complete workout' });
+  await complete();
+  expect(alert.mock.lastCall?.[2]?.map(button => button.text)).toEqual(['Keep logging', 'Discard workout']);
+  await act(() => alert.mock.lastCall?.[2]?.find(button => button.text === 'Keep logging')?.onPress?.());
+  expect(screen.getByRole('button', { name: 'Complete workout' })).toBeVisible();
+
+  await complete();
+  loseResponse = true;
+  await act(async () => alert.mock.lastCall?.[2]?.find(button => button.text === 'Discard workout')?.onPress?.());
+  const retry = await screen.findByRole('button', { name: 'Retry discard' });
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t discard the workout.');
+  await fireEvent.press(retry);
+  await screen.findByRole('button', { name: /^Training plan/ });
+  expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
+  expect(await screen.findByText('No workouts yet.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Home, tab/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Another plan/ }));
+  expect(await screen.findByRole('button', { name: 'Complete workout' })).toBeVisible();
+});
+
+async function loggingRoute(storage = service()) {
+  const bench: TemplateExercise = {
+    id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
+    equipment: { kind: 'required', name: 'Barbell' },
+    sets: [
+      { setNumber: 1, targetWeight: 95, targetReps: 8 },
+      { setNumber: 2, targetWeight: 105, targetReps: 6 },
+      { setNumber: 3, targetWeight: 115, targetReps: 4 },
+    ],
+  };
+  const template = await storage.createTemplate({
+    title: 'Logging plan', description: '', exercises: [bench, { ...bench, id: 'repeated-bench' }],
+  });
+  const app = await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
+  });
+  await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Logging plan/ }));
+  await screen.findByRole('button', { name: 'Complete workout' });
+  await openBenchExercise();
+  return { app, template };
+}
+
+async function openBenchExercise(index = 0) {
+  await fireEvent.press((await screen.findAllByRole('button', { name: /^Bench press\./ }))[index]);
+  await screen.findByText(/^Exercise set /);
+}
+
+async function goToBenchExercise(index: number) {
+  await testRouter.back();
+  await openBenchExercise(index);
+}
+
+const nextSet = () => fireEvent.press(screen.getByRole('button', { name: 'Next set' }));
+const previousSet = () => fireEvent.press(screen.getByRole('button', { name: 'Previous set' }));
+
+async function goToExerciseSet(target: number) {
+  const text = screen.getByText(/^Exercise set /).props.children;
+  const current = Number(text[1]);
+  for (let position = current; position < target; position++) await nextSet();
+  for (let position = current; position > target; position--) await previousSet();
+}
+
+test('keeps the outgoing set visible but inactive until the slide finishes', async () => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const start = jest.fn();
+  jest.spyOn(Animated, 'timing').mockReturnValue({ start, stop: jest.fn(), reset: jest.fn() });
+  await loggingRoute();
+  await fireEvent(screen.getByTestId('workout-set-viewport'), 'layout', {
+    nativeEvent: { layout: { width: 320, height: 120, x: 0, y: 0 } },
+  });
+
+  await nextSet();
+  expect(screen.getByLabelText('Set 2 actual reps')).toBeEnabled();
+  expect(screen.queryByLabelText('Set 1 actual reps')).toBeNull();
+  expect(screen.getByLabelText('Set 1 actual reps', { includeHiddenElements: true })).toBeDisabled();
+  await act(() => start.mock.lastCall?.[0]?.({ finished: true }));
+  expect(screen.queryByLabelText('Set 1 actual reps', { includeHiddenElements: true })).toBeNull();
+
+  await previousSet();
+  expect(screen.getByLabelText('Set 1 actual reps')).toBeEnabled();
+  expect(screen.getByLabelText('Set 2 actual reps', { includeHiddenElements: true })).toBeDisabled();
+  await act(() => start.mock.lastCall?.[0]?.({ finished: true }));
+  expect(screen.queryByLabelText('Set 2 actual reps', { includeHiddenElements: true })).toBeNull();
+});
+
+test('returns to the exercise list only when all sets are recorded, even out of order', async () => {
+  const { app } = await loggingRoute();
+  await goToExerciseSet(3);
+  expect(screen.getByRole('button', { name: 'Next set' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 3' }));
+  expect(await screen.findByRole('checkbox', { name: 'Record set 3', checked: true })).toBeVisible();
+  expect(app.getPathname()).toBe('/templates/active-exercise');
+  await previousSet();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 2' }));
+  expect(await screen.findByRole('checkbox', { name: 'Record set 2', checked: true })).toBeVisible();
+  await previousSet();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
+  expect(await screen.findByRole('button', { name: /^Bench press.*3 of 3 sets recorded/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Bench press.*0 of 3 sets recorded/ })).toBeVisible();
+  expect(app.getPathname()).toBe('/templates/active-workout');
+});
+
+test('logs independent sets while a write is pending, waits to complete, and reopens partial history', async () => {
+  let now = '2026-11-28T15:00:00.000Z';
+  const storage = createSqliteWorkoutService(
+    createLocalDatabase(() => openDatabase('training.db')), mockRandomUUID, () => new Date(now),
+  );
+  const save = storage.saveSessionSet;
+  let releaseWrite!: () => void;
+  const pending = new Promise<void>(resolve => { releaseWrite = resolve; });
+  const writes = jest.spyOn(storage, 'saveSessionSet').mockImplementation(async input => {
+    if (input.setNumber === 1) await pending;
+    return save(input);
+  });
+  await storage.saveExerciseMaximum({ catalogId: 'repdb:bench', pounds: 100, operationId: 'bench-maximum' });
+  const { app, template } = await loggingRoute(storage);
+  expect(await screen.findByText('8 reps × 95 lb · 95% of max')).toBeVisible();
+  expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveProp('submitBehavior', 'blurAndSubmit');
+  expect(screen.getByLabelText('Set 1 actual reps')).toHaveProp('returnKeyType', 'done');
+  await storage.saveExerciseMaximum({ catalogId: 'repdb:bench', pounds: 200, operationId: 'new-bench-maximum' });
+  expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveDisplayValue('95');
+  expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('8');
+  await fireEvent.changeText(screen.getByLabelText('Set 1 actual weight (lb)'), '97.5');
+  await fireEvent.changeText(screen.getByLabelText('Set 1 actual reps'), '0');
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1', checked: false }));
+  expect(screen.getByRole('checkbox', { name: 'Record set 1', checked: false })).toBeDisabled();
+  expect(screen.queryByLabelText('Set 2 actual reps')).toBeNull();
+  await nextSet();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 2' }));
+  expect(await screen.findByText('Exercise set 3 of 3')).toBeVisible();
+  expect(writes).toHaveBeenCalledTimes(2);
+  await fireEvent.changeText(screen.getByLabelText('Set 3 actual reps'), '2');
+  await goToBenchExercise(1);
+  await goToExerciseSet(2);
+  expect(await screen.findByRole('checkbox', { name: 'Record set 2', checked: false })).toBeVisible();
+  await nextSet();
+  expect(screen.getByLabelText('Set 3 actual reps')).toHaveDisplayValue('4');
+  await goToBenchExercise(0);
+  await goToExerciseSet(2);
+  expect(await screen.findByRole('checkbox', { name: 'Record set 2', checked: true })).toBeVisible();
+  await nextSet();
+  expect(screen.getByLabelText('Set 3 actual reps')).toHaveDisplayValue('2');
+
+  await testRouter.back();
+  await fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
+  expect(screen.getByRole('button', { name: 'Complete workout' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: /^Settings, tab/ }));
+  expect(app.getPathname()).toBe('/templates/active-workout');
+  expect(screen.getAllByRole('button', { name: /^Bench press\./ })[0]).toBeDisabled();
+  expect(await storage.listSessions()).toEqual([]);
+  now = '2026-11-28T15:27:00.000Z';
+  await act(() => releaseWrite());
+  expect(await screen.findByText(/Completed.*27 min/)).toBeVisible();
+  const [completed] = await storage.listSessions();
+  expect(app.getPathname()).toBe(`/workouts/${completed.id}`);
+  await fireEvent.press(screen.getAllByRole('button', { name: /^Bench press,/ })[0]);
+  expect(screen.getByText('Attempted')).toBeVisible();
+  expect(screen.getByText('0 reps × 97.5 lb')).toBeVisible();
+  expect(screen.getByText('8 reps × 95 lb · 95% of max')).toBeVisible();
+  expect(screen.queryByText('Unrecorded')).toBeNull();
+  expect(screen.queryByLabelText(/^Set 3\./)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
+  expect(await screen.findByRole('button', { name: /^Logging plan/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
+
+  await storage.deleteTemplate(template.id);
+  await cleanup();
+  closeConnections();
+  expect(await service().getSession(completed.id)).toEqual(completed);
+});
+
+test('retains failed input for an identical retry and can complete using the last saved values', async () => {
+  const storage = service();
+  const save = storage.saveSessionSet;
+  const writes = jest.spyOn(storage, 'saveSessionSet').mockImplementation(async input =>
+    input.setNumber === 1 ? save(input) : { ok: false, code: 'storage-failure' });
+  await loggingRoute(storage);
+  const weight = await screen.findByLabelText('Set 1 actual weight (lb)');
+  await fireEvent.changeText(weight, '-1');
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a nonnegative weight and whole reps.');
+  expect(writes).not.toHaveBeenCalled();
+  await fireEvent.changeText(weight, '0');
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
+  await screen.findByRole('checkbox', { name: 'Record set 2' });
+  await fireEvent.changeText(screen.getByLabelText('Set 2 actual reps'), '5');
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 2' }));
+  const retry = await screen.findByRole('button', { name: 'Retry set 2' });
+  expect(screen.getByLabelText('Set 2 actual reps')).toHaveDisplayValue('5');
+  expect(screen.getByRole('checkbox', { name: 'Record set 2', checked: false })).toBeVisible();
+  await fireEvent.press(retry);
+  expect(writes.mock.calls[1][0]).toEqual(writes.mock.calls[2][0]);
+
+  await testRouter.back();
+  await fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
+  expect(await screen.findByRole('button', { name: 'Retry failed sets' })).toBeVisible();
+  expect(await storage.listSessions()).toEqual([]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Retry failed sets' }));
+  expect(writes.mock.calls[3][0]).toEqual(writes.mock.calls[1][0]);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Use last saved values' }));
+  expect(await screen.findByText(/Completed.*min/)).toBeVisible();
+  const [completed] = await storage.listSessions();
+  expect(completed.exercises[0].sets).toMatchObject([
+    { actualWeight: 0, actualReps: 8 }, { actualWeight: null, actualReps: null }, { actualWeight: null, actualReps: null },
+  ]);
+});
+
+test('retries a stale set against its saved version and recovers a lost completion response', async () => {
+  let loseResponse = false;
+  const storage = service(() => {
+    if (!loseResponse) return false;
+    loseResponse = false;
+    return true;
+  });
+  const { app } = await loggingRoute(storage);
+  const active = await storage.getActiveSession();
+  if (!active.ok || !active.session) throw new Error('Expected an active session');
+  const [exercise] = active.session.exercises;
+  const writes = jest.spyOn(storage, 'saveSessionSet');
+  await storage.saveSessionSet({
+    sessionId: active.session.id, sessionExerciseId: exercise.id, setNumber: 1,
+    operationId: 'other-write', expectedVersion: 0, actualWeight: 99, actualReps: 1,
+  });
+
+  await fireEvent.changeText(await screen.findByLabelText('Set 1 actual reps'), '0');
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/This set changed/);
+  expect(screen.getByRole('checkbox', { name: 'Record set 1', checked: true })).toBeVisible();
+  expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('0');
+  await fireEvent.press(screen.getByRole('button', { name: 'Retry set 1' }));
+  await screen.findByText('Exercise set 2 of 3');
+  await previousSet();
+  expect(await screen.findByText('Attempted')).toBeVisible();
+  const [, [stale], [retried]] = writes.mock.calls;
+  expect(stale).toMatchObject({ expectedVersion: 0, actualWeight: 95, actualReps: 0 });
+  expect(retried).toMatchObject({ expectedVersion: 1, actualWeight: 95, actualReps: 0 });
+  expect(retried.operationId).not.toBe(stale.operationId);
+
+  loseResponse = true;
+  await testRouter.back();
+  await fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
+  const retry = await screen.findByRole('button', { name: 'Retry completion' });
+  const [committed] = await storage.listSessions();
+  expect(committed.id).toBe(active.session.id);
+  await fireEvent.press(retry);
+  expect(await screen.findByText(/Completed.*min/)).toBeVisible();
+  expect(app.getPathname()).toBe(`/workouts/${active.session.id}`);
+  expect(await storage.listSessions()).toEqual([committed]);
+});
+
+test('keeps a newer committed set when retry returns an older receipt', async () => {
+  let loseResponse = false;
+  const storage = service(() => {
+    if (!loseResponse) return false;
+    loseResponse = false;
+    return true;
+  });
+  await loggingRoute(storage);
+  const active = await storage.getActiveSession();
+  if (!active.ok || !active.session) throw new Error('Expected an active session');
+  await fireEvent.changeText(await screen.findByLabelText('Set 1 actual reps'), '0');
+  loseResponse = true;
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
+  const retry = await screen.findByRole('button', { name: 'Retry set 1' });
+  await storage.saveSessionSet({
+    sessionId: active.session.id, sessionExerciseId: active.session.exercises[0].id, setNumber: 1,
+    operationId: 'newer-write', expectedVersion: 1, actualWeight: 99.5, actualReps: 3,
+  });
+  await fireEvent.press(retry);
+  await screen.findByText('Exercise set 2 of 3');
+  await previousSet();
+  expect(await screen.findByRole('checkbox', { name: 'Record set 1', checked: true })).toBeVisible();
+  expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveDisplayValue('99.5');
+  expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('3');
+  expect(screen.queryByText('Attempted')).toBeNull();
+});
+
+test('corrects a recorded pair on blur and keeps invalid input out of reopened history', async () => {
+  const storage = service();
+  await loggingRoute(storage);
+  const weight = () => screen.getByLabelText('Set 1 actual weight (lb)');
+  const reps = () => screen.getByLabelText('Set 1 actual reps');
+  await fireEvent.press(await screen.findByRole('checkbox', { name: 'Record set 1' }));
+  await screen.findByText('Exercise set 2 of 3');
+  await previousSet();
+  expect(weight()).toBeEnabled();
+  expect(reps()).toBeEnabled();
+  await fireEvent.changeText(weight(), '97.5');
+  await fireEvent(weight(), 'blur');
+  const active = await storage.getActiveSession();
+  if (!active.ok || !active.session) throw new Error('Expected an active session');
+  expect(active.session.exercises[0].sets[0]).toMatchObject({ actualWeight: 97.5, actualReps: 8 });
+  await fireEvent.changeText(reps(), '0');
+  await fireEvent(reps(), 'blur');
+  expect(await screen.findByText('Attempted')).toBeVisible();
+
+  await fireEvent.changeText(reps(), '1.5');
+  await fireEvent(reps(), 'blur');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a nonnegative weight and whole reps.');
+  expect(reps()).toHaveDisplayValue('1.5');
+  expect(screen.getByText('Attempted')).toBeVisible();
+  await goToBenchExercise(1);
+  expect(await screen.findByLabelText('Set 1 actual reps')).toHaveDisplayValue('8');
+  await goToBenchExercise(0);
+  await goToExerciseSet(1);
+  expect(await screen.findByLabelText('Set 1 actual reps')).toHaveDisplayValue('1.5');
+
+  await testRouter.back();
+  await fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
+  await screen.findByText(/Completed.*min/);
+  const [completed] = await storage.listSessions();
+  await cleanup();
+  const reopened = service();
+  await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
+  }, { initialUrl: `/workouts/${completed.id}` });
+  await fireEvent.press((await screen.findAllByRole('button', { name: /^Bench press,/ }))[0]);
+  expect(screen.getByText('0 reps × 97.5 lb')).toBeVisible();
+  expect(screen.queryByText(/1.5 reps/)).toBeNull();
+});
+
+test.each(['clear first', 'blur first', 'blur fails first'])('clears a recorded pair when the checkbox and blur overlap (%s)', async order => {
+  const storage = service();
+  await loggingRoute(storage);
+  const checkbox = () => screen.getByRole('checkbox', { name: 'Record set 1' });
+  const weight = () => screen.getByLabelText('Set 1 actual weight (lb)');
+  const reps = () => screen.getByLabelText('Set 1 actual reps');
+  await fireEvent.changeText(await screen.findByLabelText('Set 1 actual reps'), '2');
+  await fireEvent.press(checkbox());
+  await screen.findByText('Exercise set 2 of 3');
+  await previousSet();
+
+  const save = storage.saveSessionSet;
+  let releaseCorrection = () => {};
+  const correctionResponse = new Promise<void>(resolve => { releaseCorrection = resolve; });
+  const writes = jest.spyOn(storage, 'saveSessionSet').mockImplementation(async input => {
+    if (input.setNumber === 1 && order === 'blur fails first') return { ok: false, code: 'storage-failure' };
+    const result = await save(input);
+    if (input.setNumber === 1) await correctionResponse;
+    return result;
+  });
+  const clear = jest.spyOn(storage, 'clearSessionSet');
+  await fireEvent.changeText(weight(), '125');
+  if (order === 'clear first') {
+    await fireEvent.press(checkbox());
+    await fireEvent(weight(), 'blur');
+    expect(writes).not.toHaveBeenCalled();
+  } else if (order === 'blur first') {
+    await fireEvent(weight(), 'blur');
+    expect(await screen.findByText('Saving set…')).toBeVisible();
+    expect(checkbox()).toBeEnabled();
+    await fireEvent.press(checkbox());
+    expect(clear).not.toHaveBeenCalled();
+    await nextSet();
+    await previousSet();
+    expect(await screen.findByRole('checkbox', { name: 'Record set 1', checked: true })).toBeDisabled();
+    expect(await storage.getActiveSession()).toMatchObject({ session: { exercises: [
+      { sets: [{ actualWeight: 125 }, expect.anything(), expect.anything()] }, expect.anything(),
+    ] } });
+  } else {
+    await fireEvent(weight(), 'blur');
+    await screen.findByRole('button', { name: 'Retry set 1' });
+    expect(checkbox()).toBeEnabled();
+    await fireEvent.press(checkbox());
+  }
+  await nextSet();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 2' }));
+  await screen.findByText('Exercise set 3 of 3');
+  if (order === 'blur first') {
+    await testRouter.back();
+    await fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
+    expect(screen.getByRole('button', { name: 'Complete workout' })).toBeDisabled();
+    expect(await storage.listSessions()).toEqual([]);
+  } else {
+    await goToExerciseSet(1);
+    expect(await screen.findByRole('checkbox', { name: 'Record set 1', checked: false })).toBeEnabled();
+    expect(weight()).toHaveDisplayValue('95');
+    expect(reps()).toHaveDisplayValue('8');
+    await testRouter.back();
+    await fireEvent.press(screen.getByRole('button', { name: 'Complete workout' }));
+  }
+  await act(() => releaseCorrection());
+  await fireEvent.press((await screen.findAllByRole('button', { name: /^Bench press,/ }))[0]);
+  expect(clear).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: order === 'blur first' ? 2 : 1 }));
+  expect(screen.queryByLabelText(/^Set 1\./)).toBeNull();
+  expect(screen.getByLabelText(/^Set 2\./)).toBeVisible();
+});
+
+test('keeps a failed correction across routes, then reconciles a stale retry while preserving the draft', async () => {
+  const storage = service();
+  await loggingRoute(storage);
+  await fireEvent.press(await screen.findByRole('checkbox', { name: 'Record set 1' }));
+  await screen.findByText('Exercise set 2 of 3');
+  await previousSet();
+  const writes = jest.spyOn(storage, 'saveSessionSet').mockResolvedValueOnce({ ok: false, code: 'storage-failure' });
+  const reps = () => screen.getByLabelText('Set 1 actual reps');
+  await fireEvent.changeText(reps(), '3');
+  await fireEvent(reps(), 'blur');
+  const retry = () => screen.findByRole('button', { name: 'Retry set 1' });
+  await retry();
+  await goToBenchExercise(1);
+  expect(await screen.findByLabelText('Set 1 actual reps')).toHaveDisplayValue('8');
+  expect(screen.queryByRole('button', { name: 'Retry set 1' })).toBeNull();
+  await goToBenchExercise(0);
+  await goToExerciseSet(1);
+  expect(await retry()).toBeVisible();
+  expect(reps()).toHaveDisplayValue('3');
+
+  const original = writes.mock.calls[0][0];
+  expect(await storage.clearSessionSet({ ...original, operationId: 'other-clear' })).toMatchObject({ ok: true });
+  await fireEvent.press(await retry());
+  expect(await screen.findByRole('alert')).toHaveTextContent(/This set changed/);
+  expect(screen.getByRole('checkbox', { name: 'Record set 1', checked: false })).toBeVisible();
+  expect(reps()).toHaveDisplayValue('3');
+  expect(writes.mock.calls[1][0]).toEqual(original);
+
+  await fireEvent.press(await retry());
+  expect(await screen.findByRole('checkbox', { name: 'Record set 1', checked: true })).toBeVisible();
+  const rebased = writes.mock.calls[2][0];
+  expect(rebased).toMatchObject({ expectedVersion: 2, actualWeight: 95, actualReps: 3 });
+  expect(rebased.operationId).not.toBe(original.operationId);
+  expect(reps()).toHaveDisplayValue('3');
+});
+
+test('a delayed clear receipt leaves a newer recording checked with its committed values', async () => {
+  let loseResponse = false;
+  const storage = service(() => {
+    if (!loseResponse) return false;
+    loseResponse = false;
+    return true;
+  });
+  await loggingRoute(storage);
+  await fireEvent.press(await screen.findByRole('checkbox', { name: 'Record set 1' }));
+  await screen.findByText('Exercise set 2 of 3');
+  await previousSet();
+  const checked = await screen.findByRole('checkbox', { name: 'Record set 1', checked: true });
+  const clear = storage.clearSessionSet;
+  const clears = jest.spyOn(storage, 'clearSessionSet');
+  loseResponse = true;
+  await fireEvent.press(checked);
+  const retry = await screen.findByRole('button', { name: 'Retry set 1' });
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t clear this set.');
+  const [original] = clears.mock.calls[0];
+  let releaseReceipt = () => {};
+  const receipt = new Promise<void>(resolve => { releaseReceipt = resolve; });
+  clears.mockImplementationOnce(async input => {
+    const result = await clear(input);
+    await receipt;
+    return result;
+  });
+  await fireEvent.press(retry);
+  expect(await storage.saveSessionSet({
+    ...original, operationId: 'newer-recording', expectedVersion: 2, actualWeight: 107.5, actualReps: 0,
+  })).toMatchObject({ ok: true });
+  await nextSet();
+  await previousSet();
+  await act(() => releaseReceipt());
+  expect(clears.mock.calls[1][0]).toEqual(original);
+  expect(await screen.findByRole('checkbox', { name: 'Record set 1', checked: true, busy: false })).toBeEnabled();
+  expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveDisplayValue('107.5');
+  expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('0');
+  expect(screen.getByText('Attempted')).toBeVisible();
+});
