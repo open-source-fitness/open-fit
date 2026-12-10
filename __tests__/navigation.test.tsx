@@ -2,11 +2,15 @@ import { namedDisplayStore, renderLocalRouter } from '../test-support/local-rout
 import { fireEvent, renderRouter, screen, testRouter, waitFor } from 'expo-router/testing-library';
 
 import RootLayout from '../app/_layout';
+import type { WorkoutSession } from '../src/models/workout';
 import { createSampleWorkoutService } from '../src/services/sample-workout-service';
 
-test('opens Home first and routes recent activity into History', async () => {
+afterEach(() => jest.restoreAllMocks());
+
+test('opens Home first and routes a calendar day with one workout to its History entry', async () => {
+  jest.spyOn(Date, 'now').mockReturnValue(new Date('2026-11-07T12:00:00Z').getTime());
   const app = await renderLocalRouter({ initialUrl: '/' });
-  const upperBody = await screen.findByRole('button', { name: /^Upper body/ });
+  const upperBody = await screen.findByRole('button', { name: /1 completed workout, 42 minutes/ });
   expect(app.getPathname()).toBe('/home');
   expect(screen.getByText('Recent activity')).toBeVisible();
   await fireEvent.press(upperBody);
@@ -28,28 +32,45 @@ test('opens Home first and routes recent activity into History', async () => {
   expect(screen.getByRole('button', { name: 'Edit name' })).toBeVisible();
 });
 
-test('Home shows only the three most recently completed workouts, newest first', async () => {
+test('Home totals completed workouts by local finish day across seven dates', async () => {
+  const today = new Date(2027, 0, 3, 12);
+  jest.spyOn(Date, 'now').mockReturnValue(today.getTime());
+  function session(id: string, endedAt: Date, seconds: number, status: WorkoutSession['status'] = 'completed'): WorkoutSession {
+    return { id, title: `Workout ${id}`, startedAt: new Date(endedAt.getTime() - seconds * 1000).toISOString(),
+      endedAt: endedAt.toISOString(), exercises: [], status };
+  }
   const service = createSampleWorkoutService();
   await renderRouter({
     appDir: './app',
     overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => ({
       ...service,
       async listSessions() {
-        return [2, 4, 1, 3].map((day) => ({
-          id: String(day),
-          title: `Workout ${day}`,
-          startedAt: `2026-11-0${day}T10:00:00Z`,
-          endedAt: `2026-11-0${day}T11:00:00Z`,
-          exercises: [],
-          status: 'completed' as const,
-        }));
+        return [
+          session('recent', new Date(2027, 0, 3, 0, 0, 5), 10),
+          session('outside', new Date(2026, 11, 27, 12), 600),
+          session('first', new Date(2026, 11, 28, 12), 900),
+          session('yesterday-morning', new Date(2027, 0, 2, 9), 20 * 60 + 24),
+          session('yesterday-afternoon', new Date(2027, 0, 2, 15), 20 * 60 + 24),
+          session('stopped', new Date(2027, 0, 1, 12), 600, 'stopped'),
+        ];
       },
     })} /> },
   });
 
-  expect((await screen.findAllByRole('button', { name: /^Workout \d/ }))
-    .map((row) => row.props.accessibilityLabel.split('.')[0]))
-    .toEqual(['Workout 4', 'Workout 3', 'Workout 2']);
+  const days = await screen.findAllByLabelText(/completed workout/);
+  const dates = Array.from({ length: 7 }, (_, index) => new Date(2027, 0, index - 3)
+    .toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }));
+  expect(days.map(day => day.props.accessibilityLabel.split('. ')[0])).toEqual([
+    ...dates.slice(0, 6), `Today, ${dates[6]}`,
+  ]);
+  expect(days[4]).toHaveProp('accessibilityLabel', `${dates[4]}. No completed workouts.`);
+  expect(screen.getByRole('button', { name: /^Today, .*1 completed workout, 1 minute\./ })).toBeVisible();
+  expect(screen.getByText('15 min')).toBeVisible();
+  expect(screen.getByText('41 min')).toBeVisible();
+  expect(screen.getByText('1 min')).toBeVisible();
+  expect(screen.queryByText('10 min')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: /2 completed workouts, 41 minutes/ }));
+  expect(screen.getByText('Workout history')).toBeVisible();
 });
 
 test('an unknown template shows a useful missing-record state', async () => {

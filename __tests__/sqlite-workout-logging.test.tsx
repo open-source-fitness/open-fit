@@ -14,7 +14,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => mockRandomUUID() }));
 
 const { closeConnections, openDatabase, service } = setupSqliteRouteHarness();
 
-test('starts a SQLite workout from Home and reopens its result from Recent Activity', async () => {
+test('starts a SQLite workout from Home and reopens its result from the activity calendar', async () => {
   const storage = service();
   const bench: TemplateExercise = {
     id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
@@ -72,7 +72,7 @@ test('starts a SQLite workout from Home and reopens its result from Recent Activ
   await screen.findByText(/Completed.*min/);
   const [completed] = await storage.listSessions();
   await fireEvent.press(screen.getByRole('button', { name: /^Home, tab/ }));
-  await fireEvent.press(await screen.findByRole('button', { name: /^Home plan.*Completed/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: /1 completed workout, \d+ minutes?\./ }));
   expect(app.getPathname()).toBe(`/workouts/${completed.id}`);
   const thumbnail = await screen.findByTestId('exercise-thumbnail', thumbnailOptions);
   expect(thumbnail).toHaveProp('source', startSource);

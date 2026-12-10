@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { useActiveWorkout, useStartWorkout } from '../viewmodels/active-workout';
 import { useDisplayName } from '../viewmodels/display-name';
 import { useSessionsViewModel, useTemplatesViewModel } from '../viewmodels/workouts';
+import { RecentActivityCalendar } from './recent-activity-calendar';
 import { Button, Card, Copy, FormError, LinkCard, Resource, RuledList, Screen } from './ui';
-import { WorkoutHistoryList } from './workouts';
 
 export function HomeScreen() {
   const router = useRouter();
@@ -26,13 +26,7 @@ export function HomeScreen() {
       )}
       <Copy kind="heading">Recent activity</Copy>
       <Resource {...recentActivity}>
-        {(sessions) => sessions.length ? (
-          <WorkoutHistoryList sessions={[...sessions]
-            .sort((first, second) => Date.parse(second.endedAt) - Date.parse(first.endedAt))
-            .slice(0, 3)} />
-        ) : (
-          <Card><Copy>No workouts yet.</Copy></Card>
-        )}
+        {(sessions) => <RecentActivityCalendar sessions={sessions} />}
       </Resource>
     </Screen>
   );
