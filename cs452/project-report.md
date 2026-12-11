@@ -10,6 +10,9 @@ My ERD and Component diagrams can be found in [`docs/architecture.md`](../docs/a
 
 ## Demo video
 
+<iframe width="640" height="360" frameborder="0" src="https://mega.nz/embed/ZYozEYaA#mEBBpUp0p8nBOamu1hOvdFfSYZ2vhyo17G9eTk154rQ" allowfullscreen ></iframe>
+
+
 ## Key Learnings
 
 There are a few key learnings I got from this project:
