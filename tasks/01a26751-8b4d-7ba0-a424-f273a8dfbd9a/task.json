@@ -1,0 +1,17 @@
+{
+  "tool_use_id": "01a26751-8b4d-7ba0-a424-f273a8dfbd9a",
+  "agent_id": "01a26751-8b4d-7ba0-a424-f273a8dfbd9a",
+  "subagent_type": "default",
+  "files": [
+    "agent-docs/openfit-operating-costs.md"
+  ],
+  "token_usage": {
+    "input_tokens": 17613,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 310272,
+    "output_tokens": 1780,
+    "api_call_count": 8
+  },
+  "started_at": "2026-12-11T15:55:28.959118-07:00",
+  "completed_at": "2026-12-11T15:56:16.739758-07:00"
+}
