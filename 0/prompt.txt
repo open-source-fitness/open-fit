@@ -1,0 +1,1 @@
+Can you output the hex codes for the color pallette
