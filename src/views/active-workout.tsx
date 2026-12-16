@@ -10,7 +10,7 @@ import { WorkoutInstructions } from './workout-instructions';
 import { WorkoutSetRow } from './workout-set-rows';
 import { Button, Card, Copy, FormError, Resource, RuledList, Screen } from './ui';
 import { useReduceMotion } from './use-reduce-motion';
-import { CollapsedRest, RestCountdown } from './rest-countdown';
+import { CompactRest, RestCountdown } from './rest-countdown';
 import { WorkoutClock } from './workout-clock';
 
 type SetSlide = {
@@ -53,6 +53,10 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
     }
   }, [model.finished, focused, router, session.id]);
 
+  function openExercise(exerciseId: string) {
+    router.push({ pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId } });
+  }
+
   function showEmptyWorkoutPrompt() {
     Alert.alert('No recorded sets', 'Discard this workout or keep logging.', [
       { text: 'Keep logging', style: 'cancel' },
@@ -70,6 +74,7 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
       headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
     }} />
     <Copy kind="title">{session.title}</Copy>
+    {focused && <CompactRest session={session} expand={openExercise} disabled={endingOrFinished || retryingCompletion} />}
     <ExerciseTrace>
       {session.exercises.map((exercise, index) => {
         const recorded = exercise.sets.filter(set => logging.setRow(session.id, exercise, set).checked).length;
@@ -77,9 +82,7 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
           connectAbove={index > 0} connectBelow={index < session.exercises.length - 1}
           description={`${recorded} of ${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'} recorded`}
           disabled={endingOrFinished || retryingCompletion}
-          onPress={() => router.push({
-            pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId: exercise.id },
-          })} />;
+          onPress={() => openExercise(exercise.id)} />;
       })}
     </ExerciseTrace>
     <View style={{ alignSelf: 'flex-start' }}>
@@ -193,7 +196,10 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
     {rest && focused && collapsedId !== rest.id && upcoming >= 0
       ? <RestCountdown rest={rest} upcoming={sets[upcoming]} collapse={() => setCollapsedId(rest.id)} />
       : current && row ? <>
-      {rest && <CollapsedRest rest={rest} expand={() => setCollapsedId(null)} />}
+      {focused && <CompactRest session={session} disabled={setControlsDisabled} expand={exerciseId => {
+        if (exerciseId === exercise.id) setCollapsedId(null);
+        else router.replace({ pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId } });
+      }} />}
       <Copy kind="title">{exercise.name}</Copy>
       <View accessibilityLiveRegion="polite">
         <Copy kind="muted">Exercise set {position + 1} of {sets.length}</Copy>

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { SessionSetInput } from '../services/workout-service';
+import { maxRestSeconds, restStepSeconds } from '../services/rest-preference-store';
 import { useRestDuration } from './rest-preferences';
 
 export interface RestTimer {
@@ -10,6 +11,20 @@ export interface RestTimer {
   setNumber: number;
   durationSeconds: number;
   deadline: number;
+}
+
+export type RestAction = 'shorten' | 'extend' | 'skip';
+
+export function applyRestAction(rest: RestTimer, action: RestAction, now: number): RestTimer | null {
+  if (action === 'skip' || now >= rest.deadline) return null;
+  const step = restStepSeconds * 1000;
+  const deadline = action === 'extend'
+    ? Math.min(rest.deadline + step, now + maxRestSeconds * 1000)
+    : rest.deadline - step;
+  if (deadline <= now) return null;
+  // Keep the start instant fixed so the ring reflects the adjusted interval.
+  const durationSeconds = rest.durationSeconds + (deadline - rest.deadline) / 1000;
+  return { ...rest, deadline, durationSeconds };
 }
 
 export function useRestTimer() {
@@ -56,7 +71,16 @@ export function useRestTimer() {
       ? null : current);
   }
 
-  return { active, recorded, cleared };
+  function control(id: string, action: RestAction) {
+    const now = Date.now();
+    setActive(current => current?.id === id ? applyRestAction(current, action, now) : current);
+  }
+
+  function endSession(sessionId: string) {
+    setActive(current => current?.sessionId === sessionId ? null : current);
+  }
+
+  return { active, recorded, cleared, control, endSession };
 }
 
 export function useRemainingSeconds(deadline: number) {

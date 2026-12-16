@@ -770,3 +770,100 @@ test('duration applies to future rests, disabling cancels and the last set retur
     jest.useRealTimers();
   }
 });
+
+const pressControl = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
+const recordSet = (number: number) => fireEvent.press(screen.getByRole('checkbox', { name: `Record set ${number}` }));
+
+test('one-off adjustments cap remaining time and subtracting to zero advances without changing the preference', async () => {
+  await loggingRoute(service(), true);
+  await pressControl(/^Settings, tab/);
+  await pressControl('Rest duration: 00:45');
+  await fireEvent.press(screen.getByRole('radio', { name: '10:00' }));
+  await pressControl(/^Templates, tab/);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    expect(screen.getByRole('button', { name: '+15s' })).toBeDisabled();
+    await act(async () => jest.advanceTimersByTime(4000));
+    await pressControl('+15s');
+    expect(screen.getByText('10:00')).toBeVisible();
+    expect(screen.getByRole('button', { name: '+15s' })).toBeDisabled();
+    await pressControl('−15s');
+    expect(screen.getByText('09:45')).toBeVisible();
+    await act(async () => { jest.setSystemTime(Date.now() + 575000); });
+    await pressControl('−15s');
+    expect(screen.getByText('Exercise set 2 of 3')).toBeVisible();
+    await recordSet(2);
+    expect(screen.getByText('10:00')).toBeVisible();
+    await pressControl('Skip rest');
+    expect(screen.getByText('Exercise set 3 of 3')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('compact rest reopens the correct placement and replacement leaves one timer across screens', async () => {
+  const { app } = await loggingRoute(service(), true);
+  const first = app.getSearchParams().exerciseId;
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    await pressControl('+15s');
+    await testRouter.back();
+    expect(screen.getByRole('button', { name: 'Bench press, rest 01:00' })).toBeVisible();
+    await openBenchExercise(1);
+    const second = app.getSearchParams().exerciseId;
+    expect(second).not.toBe(first);
+    await pressControl('Bench press, rest 01:00');
+    expect(app.getSearchParams().exerciseId).toBe(first);
+    expect(screen.getByText('Up next · Set 2')).toBeVisible();
+    await goToBenchExercise(1);
+    await nextSet();
+    await recordSet(2);
+    expect(screen.getByText('00:45')).toBeVisible();
+    await testRouter.back();
+    await pressControl('Bench press, rest 00:45');
+    expect(app.getSearchParams().exerciseId).toBe(second);
+    expect(screen.getByText('Up next · Set 3')).toBeVisible();
+    await goToBenchExercise(0);
+    await pressControl('Skip rest');
+    expect(app.getSearchParams().exerciseId).toBe(first);
+    expect(screen.getByText('Exercise set 2 of 3')).toBeVisible();
+    await testRouter.back();
+    expect(screen.queryByRole('button', { name: /rest/i })).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('failed completion retains rest until retry succeeds and a new workout starts without it', async () => {
+  const storage = service();
+  await loggingRoute(storage, true);
+  await recordSet(1);
+  await testRouter.back();
+  jest.spyOn(storage, 'finalizeSession').mockResolvedValueOnce({ ok: false, code: 'storage-failure' });
+  await pressControl('Complete workout');
+  expect(screen.getByRole('button', { name: /^Bench press, rest/ })).toBeVisible();
+  await pressControl('Retry completion');
+  expect(await screen.findByText(/Completed.*min/)).toBeVisible();
+  await pressControl(/^Home, tab/);
+  await pressControl('Start workout');
+  await pressControl(/^Logging plan/);
+  expect(await screen.findByRole('button', { name: 'Complete workout' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /rest/i })).toBeNull();
+});
+
+test('expiry on the list stays on the list and dismisses compact rest', async () => {
+  const { app } = await loggingRoute(service(), true);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    await testRouter.back();
+    expect(screen.getByRole('button', { name: /^Bench press, rest/ })).toBeVisible();
+    await act(async () => jest.advanceTimersByTime(45000));
+    expect(app.getPathname()).toBe('/templates/active-workout');
+    expect(screen.queryByRole('button', { name: /rest/i })).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
