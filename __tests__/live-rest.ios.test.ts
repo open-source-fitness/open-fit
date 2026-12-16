@@ -1,0 +1,66 @@
+import type { LiveRest } from '../src/services/rest-alerts';
+
+const mockActivity = { getId: () => 'ios-instance', update: jest.fn(), end: jest.fn() };
+const mockFactory = { start: jest.fn(() => mockActivity), getInstances: jest.fn(() => [] as typeof mockActivity[]) };
+let mockEvent: (event: { source: string; target: string }) => void;
+
+jest.mock('expo-widgets', () => ({
+  createLiveActivity: () => mockFactory,
+  addUserInteractionListener: (listener: typeof mockEvent) => {
+    mockEvent = listener;
+    return { remove: jest.fn() };
+  },
+}));
+jest.mock('@expo/ui/swift-ui', () => ({}));
+jest.mock('@expo/ui/swift-ui/modifiers', () => ({}));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockFactory.getInstances.mockReturnValue([]);
+});
+afterEach(() => jest.restoreAllMocks());
+
+const rest: LiveRest = {
+  id: 'save-1', sessionId: 'session', sessionExerciseId: 'bench', setNumber: 1, durationSeconds: 45,
+  deadline: Date.now() + 45000, exerciseName: 'Bench press', nextSetNumber: 2, targetWeight: 105,
+  targetReps: 6, notificationId: 'rest-save-1',
+};
+
+test('iOS sends the next target with a stale date, adjusts in place and dismisses on skip', async () => {
+  const { liveRestDevice } = jest.requireActual<typeof import('../src/services/live-rest.ios')>('../src/services/live-rest.ios');
+  const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
+  jest.spyOn(Platform, 'Version', 'get').mockReturnValue('17.0');
+  const action = jest.fn();
+  const unsubscribe = liveRestDevice.onAction(action);
+  await liveRestDevice.publish(rest);
+  expect(mockFactory.start).toHaveBeenCalledWith({ ...rest, interactive: true }, undefined, new Date(rest.deadline));
+  mockFactory.getInstances.mockReturnValue([mockActivity]);
+  mockEvent({ source: 'ios-instance', target: 'extend:save-1' });
+  expect(action).toHaveBeenCalledWith(rest.id, 'extend');
+  const extended = { ...rest, deadline: rest.deadline + 15000, durationSeconds: 60 };
+  await liveRestDevice.publish(extended);
+  expect(mockActivity.update).toHaveBeenCalledWith({ ...extended, interactive: true }, new Date(extended.deadline));
+  mockEvent({ source: 'stale-instance', target: 'skip:save-1' });
+  mockEvent({ source: 'ios-instance', target: 'skip:save-0' });
+  expect(action).toHaveBeenCalledTimes(1);
+  await liveRestDevice.publish(null);
+  expect(mockActivity.end).toHaveBeenCalledWith('immediate');
+  mockEvent({ source: 'ios-instance', target: 'skip:save-1' });
+  expect(action).toHaveBeenCalledTimes(1);
+  unsubscribe();
+});
+
+test('iOS 16 activities remain read-only and expired controls cannot change rest', async () => {
+  const { liveRestDevice } = jest.requireActual<typeof import('../src/services/live-rest.ios')>('../src/services/live-rest.ios');
+  const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
+  mockFactory.getInstances.mockReturnValue([mockActivity]);
+  const version = jest.spyOn(Platform, 'Version', 'get').mockReturnValue('16.4');
+  try {
+    await liveRestDevice.publish(rest);
+    expect(mockActivity.update).toHaveBeenCalledWith({ ...rest, interactive: false }, new Date(rest.deadline));
+    await liveRestDevice.publish({ ...rest, deadline: Date.now() - 1 });
+    expect(mockActivity.end).toHaveBeenCalledWith('immediate');
+  } finally {
+    version.mockRestore();
+  }
+});
