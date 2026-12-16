@@ -1,0 +1,66 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01MA07G1K2409G0VVT14EHFQCG",
+  "session_id": "01a2785f-1e7a-76d1-90de-d0d0c18abd9e",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-16T20:08:00.540845Z",
+  "branch": "feat/223-android-rest",
+  "checkpoints_count": 18,
+  "files_touched": [
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "src/services/rest-alerts.ts"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "de927e329e62",
+  "checkpoint_transcript_start": 2352,
+  "transcript_lines_at_start": 2352,
+  "compact_transcript_start": 440,
+  "token_usage": {
+    "input_tokens": 4676,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1186238,
+    "output_tokens": 409,
+    "api_call_count": 5,
+    "subagent_tokens": {
+      "input_tokens": 5317,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 2426513,
+      "output_tokens": 1441,
+      "api_call_count": 11
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 499824,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 46613854,
+    "output_tokens": 47853,
+    "api_call_count": 318,
+    "subagent_tokens": {
+      "input_tokens": 540141,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 59333870,
+      "output_tokens": 71283,
+      "api_call_count": 377
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 71,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 73,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 18
+  }
+}
