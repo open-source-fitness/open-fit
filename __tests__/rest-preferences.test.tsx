@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, screen } from 'expo-router/testing-library';
 import { renderLocalRouter } from '../test-support/local-router';
@@ -67,4 +68,45 @@ test('existing timer settings allow independent feedback choices across relaunch
   expect(screen.getByRole('switch', { name: 'Rest haptics' })).toBeChecked();
   expect(screen.getByRole('switch', { name: 'Background notifications' })).toBeChecked();
   expect(duration('01:30')).toBeEnabled();
+});
+
+test('Android precise rest alerts are opt-in and only offered while timer and notifications are enabled', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const { getExactAlarmPermissionsAsync, requestExactAlarmPermissionsAsync } = jest.requireMock('expo-notifications');
+  getExactAlarmPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: true });
+  requestExactAlarmPermissionsAsync.mockResolvedValueOnce({ granted: false, canAskAgain: true })
+    .mockResolvedValueOnce({ granted: true, canAskAgain: true });
+  const button = { name: 'Allow precise rest alerts' };
+  try {
+    await openSettings();
+    expect(await screen.findByRole('button', button)).toBeEnabled();
+    expect(requestExactAlarmPermissionsAsync).not.toHaveBeenCalled();
+    await fireEvent(timer(), 'valueChange', false);
+    expect(screen.queryByRole('button', button)).toBeNull();
+    await fireEvent(timer(), 'valueChange', true);
+    const notifications = screen.getByRole('switch', { name: 'Background notifications' });
+    await fireEvent(notifications, 'valueChange', false);
+    expect(screen.queryByRole('button', button)).toBeNull();
+    await fireEvent(notifications, 'valueChange', true);
+    await fireEvent.press(await screen.findByRole('button', button));
+    expect(timer()).toBeChecked();
+    expect(notifications).toBeChecked();
+    await fireEvent.press(screen.getByRole('button', button));
+    expect(screen.queryByRole('button', button)).toBeNull();
+  } finally {
+    jest.restoreAllMocks();
+  }
+});
+
+test('Android keeps standard alerts available when precise scheduling cannot be requested', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const { getExactAlarmPermissionsAsync } = jest.requireMock('expo-notifications');
+  getExactAlarmPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: false });
+  try {
+    await openSettings();
+    expect(await screen.findByRole('switch', { name: 'Background notifications' })).toBeChecked();
+    expect(screen.queryByRole('button', { name: 'Allow precise rest alerts' })).toBeNull();
+  } finally {
+    jest.restoreAllMocks();
+  }
 });

@@ -6,7 +6,7 @@ import { useRestPreferences } from './rest-preferences';
 import { useWorkouts } from './workout-provider';
 
 export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
-  const { preferences, setNotificationDenied } = useRestPreferences();
+  const { preferences, preciseAlerts, setNotificationDenied } = useRestPreferences();
   const { service, logging: { rest: { active, expired, control } } } = useWorkouts();
   const router = useRouter();
   const path = usePathname();
@@ -88,6 +88,6 @@ export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
       } : null);
     }).catch(() => {});
     return () => { current = false; };
-  }, [active, expired, preferences, alerts, service, setNotificationDenied]);
+  }, [active, expired, preferences, preciseAlerts, alerts, service, setNotificationDenied]);
   return null;
 }

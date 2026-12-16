@@ -5,7 +5,8 @@ import {
 } from 'expo-router/react-navigation';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { ActivityIndicator, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import type { DisplayNameStore } from '../src/services/display-name-store';
@@ -43,7 +44,8 @@ export default function RootLayout({
   return (
     <ThemeProvider store={themePreferenceStore}>
       <DisplayNameProvider store={services.displayNameStore}>
-        <RestPreferenceProvider store={restPreferenceStore}>
+        <RestPreferenceProvider store={restPreferenceStore}
+          alarms={Platform.OS === 'android' ? Notifications : undefined}>
           <WorkoutProvider service={services.workoutService}>
             <ExerciseCatalogProvider service={catalogService}>
               <Navigation />

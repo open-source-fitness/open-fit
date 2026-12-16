@@ -33,6 +33,7 @@
       "bundleIdentifier": "org.opensourcefitness.openfit"
     },
     "android": {
+      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"],
       "package": "org.opensourcefitness.openfit"
     }
   }

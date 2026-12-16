@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { defaultRestPreferences, type RestPreferences, type RestPreferenceStore } from '../services/rest-preference-store';
 
-function useRestSettings(store: RestPreferenceStore) {
+type AlarmAccess = Pick<typeof import('expo-notifications'), 'getExactAlarmPermissionsAsync' | 'requestExactAlarmPermissionsAsync'>;
+
+function useRestSettings(store: RestPreferenceStore, alarms?: AlarmAccess) {
   const [preferences, setPreferences] = useState(defaultRestPreferences);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const ready = status === 'ready';
@@ -9,6 +11,31 @@ function useRestSettings(store: RestPreferenceStore) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<RestPreferences | null>(null);
   const writing = useRef(false);
+  const [precision, setPrecision] = useState<'unavailable' | 'optional' | 'requesting' | 'granted'>('unavailable');
+  const checkPrecision = ready && preferences.enabled && preferences.notifications && !notificationDenied;
+
+  useEffect(() => {
+    if (!alarms || !checkPrecision) return;
+    let current = true;
+    alarms.getExactAlarmPermissionsAsync().then(access => {
+      if (current) setPrecision(access.granted ? 'granted' : access.canAskAgain ? 'optional' : 'unavailable');
+    }).catch(() => {
+      if (current) setPrecision('unavailable');
+    });
+    return () => { current = false; };
+  }, [alarms, checkPrecision]);
+
+  async function requestPrecision() {
+    if (!alarms || !checkPrecision || precision !== 'optional') return;
+    setPrecision('requesting');
+    try {
+      const access = await alarms.requestExactAlarmPermissionsAsync();
+      setPrecision(access.granted ? 'granted' : access.canAskAgain ? 'optional' : 'unavailable');
+    } catch {
+      // Standard notifications remain available if Android cannot open special access.
+      setPrecision('unavailable');
+    }
+  }
 
   useEffect(() => {
     if (status !== 'loading') return;
@@ -41,6 +68,8 @@ function useRestSettings(store: RestPreferenceStore) {
 
   return {
     preferences, ready, saving, save, notificationDenied, setNotificationDenied,
+    preciseAlerts: precision === 'granted',
+    requestPrecision: checkPrecision && precision === 'optional' ? requestPrecision : undefined,
     retryLoad: status === 'error' ? () => setStatus('loading') : undefined,
     retrySave: failed ? () => save(failed) : undefined,
   };
@@ -48,8 +77,8 @@ function useRestSettings(store: RestPreferenceStore) {
 
 const RestContext = createContext<ReturnType<typeof useRestSettings> | null>(null);
 
-export function RestPreferenceProvider({ store, children }: PropsWithChildren<{ store: RestPreferenceStore }>) {
-  const value = useRestSettings(store);
+export function RestPreferenceProvider({ store, alarms, children }: PropsWithChildren<{ store: RestPreferenceStore; alarms?: AlarmAccess }>) {
+  const value = useRestSettings(store, alarms);
   return <RestContext.Provider value={value}>{children}</RestContext.Provider>;
 }
 

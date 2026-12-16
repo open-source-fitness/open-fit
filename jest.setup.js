@@ -47,3 +47,8 @@ jest.mock('./src/services/rest-alerts', () => ({
     onOpen: () => () => {},
   },
 }));
+
+jest.mock('expo-notifications', () => ({
+  getExactAlarmPermissionsAsync: jest.fn().mockResolvedValue({ granted: true, canAskAgain: true }),
+  requestExactAlarmPermissionsAsync: jest.fn(),
+}));

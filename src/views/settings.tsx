@@ -89,7 +89,7 @@ function AppearanceSettings() {
 }
 
 function RestSettings() {
-  const { preferences, notificationDenied, ready, saving, save, retryLoad, retrySave } = useRestPreferences();
+  const { preferences, notificationDenied, requestPrecision, ready, saving, save, retryLoad, retrySave } = useRestPreferences();
   const [expanded, setExpanded] = useState(false);
   const { colors } = useTheme();
   const { enabled, durationSeconds } = preferences;
@@ -98,7 +98,7 @@ function RestSettings() {
   return <Card>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <Copy kind="heading">Rest timer</Copy>
-      <Switch accessibilityLabel="Rest timer" accessibilityRole="switch" accessibilityState={{ disabled, checked: enabled }}
+      <Switch accessible accessibilityLabel="Rest timer" accessibilityRole="switch" accessibilityState={{ disabled, checked: enabled }}
         value={enabled} disabled={disabled}
         onValueChange={value => void save({ ...preferences, enabled: value })} />
     </View>
@@ -123,10 +123,14 @@ function RestSettings() {
     {([['sound', 'Rest sound'], ['haptics', 'Rest haptics'], ['notifications', 'Background notifications']] as const)
       .map(([key, label]) => <View key={key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Copy>{label}</Copy>
-        <Switch accessibilityLabel={label} accessibilityRole="switch" accessibilityState={{ disabled, checked: preferences[key] }}
+        <Switch accessible accessibilityLabel={label} accessibilityRole="switch" accessibilityState={{ disabled, checked: preferences[key] }}
           value={preferences[key]} disabled={disabled}
           onValueChange={value => void save({ ...preferences, [key]: value })} />
       </View>)}
+    {requestPrecision && <>
+      <Copy kind="muted">Android may delay background alerts. Allow alarms and reminders to get a more precise alert when rest ends.</Copy>
+      <Button label="Allow precise rest alerts" disabled={disabled} onPress={requestPrecision} />
+    </>}
     {preferences.notifications && notificationDenied && <>
       <Copy kind="muted">Allow notifications in device settings to receive alerts while locked.</Copy>
       <Button label="Open notification settings" onPress={() => void Linking.openSettings()} />

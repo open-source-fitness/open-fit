@@ -18,6 +18,7 @@ jest.mock('expo-audio', () => ({}));
 jest.mock('expo-haptics', () => ({}));
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3 },
+  getExactAlarmPermissionsAsync: jest.fn().mockResolvedValue({ granted: true, canAskAgain: true }),
   setNotificationChannelAsync: jest.fn(),
   getPermissionsAsync: jest.fn(),
   requestPermissionsAsync: jest.fn(),
