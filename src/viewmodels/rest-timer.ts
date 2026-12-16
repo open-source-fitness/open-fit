@@ -117,10 +117,10 @@ export function useRestTimer(service: WorkoutService) {
       ? null : current);
   }
 
-  function control(id: string, action: RestAction) {
+  const control = useCallback((id: string, action: RestAction) => {
     const now = Date.now();
     setActive(current => current?.id === id ? applyRestAction(current, action, now) : current);
-  }
+  }, []);
 
   function endSession(sessionId: string) {
     restored.current = true;

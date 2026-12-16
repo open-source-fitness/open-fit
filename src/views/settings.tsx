@@ -1,6 +1,6 @@
 import { durationLabel } from './duration-label';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Switch, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ThemePreference } from '../services/theme-preference-store';
 import { useDisplayName } from '../viewmodels/display-name';
@@ -89,7 +89,7 @@ function AppearanceSettings() {
 }
 
 function RestSettings() {
-  const { preferences, ready, saving, save, retryLoad, retrySave } = useRestPreferences();
+  const { preferences, notificationDenied, ready, saving, save, retryLoad, retrySave } = useRestPreferences();
   const [expanded, setExpanded] = useState(false);
   const { colors } = useTheme();
   const { enabled, durationSeconds } = preferences;
@@ -120,6 +120,17 @@ function RestSettings() {
         </Pressable>;
       })}
     </View>}
+    {([['sound', 'Rest sound'], ['haptics', 'Rest haptics'], ['notifications', 'Background notifications']] as const)
+      .map(([key, label]) => <View key={key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Copy>{label}</Copy>
+        <Switch accessibilityLabel={label} accessibilityRole="switch" accessibilityState={{ disabled, checked: preferences[key] }}
+          value={preferences[key]} disabled={disabled}
+          onValueChange={value => void save({ ...preferences, [key]: value })} />
+      </View>)}
+    {preferences.notifications && notificationDenied && <>
+      <Copy kind="muted">Allow notifications in device settings to receive alerts while locked.</Copy>
+      <Button label="Open notification settings" onPress={() => void Linking.openSettings()} />
+    </>}
     {retryLoad && <>
       <FormError message="Your rest settings couldn’t be loaded." />
       <Button label="Retry loading rest settings" onPress={retryLoad} />

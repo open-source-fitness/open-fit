@@ -5,6 +5,7 @@ function useRestSettings(store: RestPreferenceStore) {
   const [preferences, setPreferences] = useState(defaultRestPreferences);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const ready = status === 'ready';
+  const [notificationDenied, setNotificationDenied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<RestPreferences | null>(null);
   const writing = useRef(false);
@@ -39,7 +40,7 @@ function useRestSettings(store: RestPreferenceStore) {
   }
 
   return {
-    preferences, ready, saving, save,
+    preferences, ready, saving, save, notificationDenied, setNotificationDenied,
     retryLoad: status === 'error' ? () => setStatus('loading') : undefined,
     retrySave: failed ? () => save(failed) : undefined,
   };

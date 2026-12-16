@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccessibilityInfo, Alert, Animated } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
+import type { RestAlerts, LiveRest, LiveRestDevice } from '../src/services/rest-alerts';
 import type { TemplateExercise } from '../src/models/workout';
 import { createLocalDatabase } from '../src/services/local-database';
 import { createSqliteWorkoutService } from '../src/services/sqlite-workout-service';
@@ -229,7 +230,7 @@ test('starts, browses, resumes, and discards an empty workout, retrying lost res
   expect(await screen.findByRole('button', { name: 'Complete workout' })).toBeVisible();
 });
 
-async function loggingRoute(storage = service(), timing = false) {
+async function loggingRoute(storage = service(), timing = false, restAlerts?: RestAlerts) {
   await AsyncStorage.clear();
   const bench: TemplateExercise = {
     id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
@@ -245,7 +246,7 @@ async function loggingRoute(storage = service(), timing = false) {
   });
   const app = await renderRouter({
     appDir: './app',
-    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
+    overrides: { _layout: () => <RootLayout restAlerts={restAlerts} displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
   });
   // The continuous logging scenarios exercise the timer-off workflow.
   if (!timing) {
@@ -966,6 +967,101 @@ test('a transient interruption saving an adjustment does not lose the new deadli
     await pressControl('+15s');
     await reopenLogging(5);
     expect(screen.getByRole('button', { name: 'Bench press, rest 00:55' })).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+function recordingAlerts(granted = true) {
+  const scheduled = new Map<string, number>();
+  const cues: string[] = [];
+  let tap = (_id: string) => {};
+  const device: RestAlerts = {
+    async requestPermission() { return granted; },
+    async schedule(rest) { scheduled.set(rest.id, rest.deadline); },
+    async cancel(id) { scheduled.delete(id); },
+    feedback({ sound, haptics }) { cues.push([sound && 'sound', haptics && 'haptics'].filter(Boolean).join(' ')); },
+    onOpen(listener) { tap = listener; return () => {}; },
+  };
+  return { device, scheduled, cues, open: (id: string) => tap(id) };
+}
+
+test('rest alert follows the adjusted deadline and skipping leaves no sound or scheduled alert', async () => {
+  const { device, scheduled, cues } = recordingAlerts();
+  await loggingRoute(service(), true, device);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    expect([...scheduled.values()]).toEqual([Date.now() + 45000]);
+    await pressControl('+15s');
+    expect([...scheduled.values()]).toEqual([Date.now() + 60000]);
+    await pressControl('Skip rest');
+    expect(scheduled.size).toBe(0);
+    await act(async () => jest.advanceTimersByTime(60000));
+    expect(cues).toEqual([]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('permission denial leaves foreground feedback and a link to system settings', async () => {
+  const { device, scheduled, cues } = recordingAlerts(false);
+  await loggingRoute(service(), true, device);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    expect(scheduled.size).toBe(0);
+    await pressControl(/^Settings, tab/);
+    expect(screen.getByRole('button', { name: 'Open notification settings' })).toBeVisible();
+    await fireEvent(screen.getByRole('switch', { name: 'Rest haptics' }), 'valueChange', false);
+    await act(async () => jest.advanceTimersByTime(45000));
+    expect(cues).toEqual(['sound']);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('only the current completion notification opens the resting placement and its next unchecked set', async () => {
+  const { device, scheduled, open } = recordingAlerts();
+  const { app } = await loggingRoute(service(), true, device);
+  const exerciseId = app.getSearchParams().exerciseId;
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    const [id] = scheduled.keys();
+    await testRouter.back();
+    await act(async () => jest.advanceTimersByTime(45000));
+    await act(async () => open('stale'));
+    expect(app.getPathname()).toBe('/templates/active-workout');
+    await act(async () => open(id));
+    expect(await screen.findByText('Exercise set 2 of 3')).toBeVisible();
+    expect(app.getSearchParams().exerciseId).toBe(exerciseId);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('device countdown carries the next target and accepts actions only for the current rest', async () => {
+  const { device, scheduled } = recordingAlerts();
+  let visible: LiveRest | null = null;
+  let control: Parameters<LiveRestDevice['onAction']>[0] = () => {};
+  await loggingRoute(service(), true, { ...device, live: {
+    async publish(rest) { visible = rest; },
+    onAction(listener) { control = listener; return () => {}; },
+  } });
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    const [id] = scheduled.keys();
+    expect(visible).toMatchObject({ id, exerciseName: 'Bench press', nextSetNumber: 2, targetWeight: 105, targetReps: 6 });
+    await act(async () => control('stale', 'skip'));
+    expect(screen.getByText('00:45')).toBeVisible();
+    await act(async () => control(id, 'extend'));
+    expect(screen.getByText('01:00')).toBeVisible();
+    expect(visible).toMatchObject({ deadline: Date.now() + 60000 });
+    await act(async () => control(id, 'skip'));
+    expect(scheduled.size).toBe(0);
+    expect(visible).toBeNull();
   } finally {
     jest.useRealTimers();
   }

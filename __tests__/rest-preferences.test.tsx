@@ -55,3 +55,16 @@ test('a failed read lets the user retry before overwriting saved settings', asyn
   await fireEvent.press(screen.getByRole('button', { name: 'Retry loading rest settings' }));
   expect(timer()).not.toBeChecked();
 });
+
+test('existing timer settings allow independent feedback choices across relaunch', async () => {
+  await AsyncStorage.setItem('librelift.rest.v1', JSON.stringify({ enabled: true, durationSeconds: 90 }));
+  const app = await openSettings();
+  expect(await screen.findByRole('switch', { name: 'Rest sound' })).toBeChecked();
+  await fireEvent(screen.getByRole('switch', { name: 'Rest sound' }), 'valueChange', false);
+  await app.unmount();
+  await openSettings();
+  expect(await screen.findByRole('switch', { name: 'Rest sound' })).not.toBeChecked();
+  expect(screen.getByRole('switch', { name: 'Rest haptics' })).toBeChecked();
+  expect(screen.getByRole('switch', { name: 'Background notifications' })).toBeChecked();
+  expect(duration('01:30')).toBeEnabled();
+});

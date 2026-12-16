@@ -1,0 +1,84 @@
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+import { createAudioPlayer } from 'expo-audio';
+import { notificationAsync, NotificationFeedbackType } from 'expo-haptics';
+import type { RestTimer } from '../models/rest-timer';
+import type { RestPreferences } from './rest-preference-store';
+import { liveRestDevice } from './live-rest';
+import type { RestAction } from '../viewmodels/rest-timer';
+
+export interface LiveRest extends RestTimer {
+  exerciseName: string;
+  nextSetNumber: number;
+  targetWeight: number;
+  targetReps: number;
+  notificationId: string;
+}
+
+export interface LiveRestDevice {
+  publish(rest: LiveRest | null): Promise<void>;
+  onAction(listener: (id: string, action: RestAction) => void): () => void;
+}
+
+export interface RestAlerts {
+  live?: LiveRestDevice;
+  requestPermission(preferences: RestPreferences): Promise<boolean>;
+  schedule(rest: RestTimer, preferences: RestPreferences): Promise<void>;
+  cancel(id: string): Promise<void>;
+  feedback(preferences: RestPreferences): void;
+  onOpen(listener: (id: string) => void): () => void;
+}
+
+export const notificationId = (id: string) => 'rest-' + id;
+const channel = ({ sound, haptics }: RestPreferences) => `rest-${Number(sound)}-${Number(haptics)}`;
+
+export const nativeAlerts: RestAlerts = {
+  live: liveRestDevice,
+  async requestPermission(preferences) {
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync(channel(preferences), {
+        name: 'Rest complete', importance: Notifications.AndroidImportance.DEFAULT,
+        sound: preferences.sound ? 'default' : null, enableVibrate: preferences.haptics,
+      });
+    }
+    const status = await Notifications.getPermissionsAsync();
+    if (status.status !== 'undetermined') return status.granted;
+    return (await Notifications.requestPermissionsAsync()).granted;
+  },
+  async schedule(rest, preferences) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: notificationId(rest.id),
+      content: {
+        title: 'Rest complete', body: 'Your next set is ready.', data: { restId: rest.id },
+        sound: preferences.sound, vibrate: preferences.haptics ? [0, 150] : [],
+      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: rest.deadline, channelId: channel(preferences) },
+    });
+  },
+  cancel: id => Notifications.cancelScheduledNotificationAsync(notificationId(id)),
+  feedback({ sound, haptics }) {
+    if (haptics) void notificationAsync(NotificationFeedbackType.Success).catch(() => {});
+    if (sound) {
+      const player = createAudioPlayer(require('../../assets/rest.wav'));
+      player.addListener('playbackStatusUpdate', status => {
+        if (status.didJustFinish) player.remove();
+      });
+      player.play();
+    }
+  },
+  onOpen(listener) {
+    // The in-app cue owns foreground delivery.
+    Notifications.setNotificationHandler({ handleNotification: async () => ({
+      shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false,
+    }) });
+    function handle(response: Notifications.NotificationResponse | null) {
+      const id = response?.notification.request.content.data?.restId;
+      if (typeof id !== 'string') return;
+      Notifications.clearLastNotificationResponse();
+      listener(id);
+    }
+    const sub = Notifications.addNotificationResponseReceivedListener(handle);
+    handle(Notifications.getLastNotificationResponse());
+    return () => sub.remove();
+  },
+};

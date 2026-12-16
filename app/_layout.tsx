@@ -11,6 +11,8 @@ import { useState } from 'react';
 import type { DisplayNameStore } from '../src/services/display-name-store';
 import { bundledExerciseCatalogService, type ExerciseCatalogService } from '../src/services/exercise-catalog-service';
 import { createNativeServices } from '../src/services/native-services';
+import { nativeAlerts, type RestAlerts } from '../src/services/rest-alerts';
+import { RestAlertSync } from '../src/viewmodels/rest-alerts';
 import { restPreferenceStore } from '../src/services/rest-preference-store';
 import { RestPreferenceProvider } from '../src/viewmodels/rest-preferences';
 import { themePreferenceStore } from '../src/services/theme-preference-store';
@@ -23,8 +25,9 @@ import { chrome } from '../src/theme/palette';
 import { Button, FormError } from '../src/views/ui';
 
 export default function RootLayout({
-  catalogService = bundledExerciseCatalogService, displayNameStore, workoutServiceFactory,
+  catalogService = bundledExerciseCatalogService, displayNameStore, workoutServiceFactory, restAlerts = nativeAlerts,
 }: {
+  restAlerts?: RestAlerts;
   catalogService?: ExerciseCatalogService;
   displayNameStore?: DisplayNameStore;
   workoutServiceFactory?: () => WorkoutService;
@@ -44,6 +47,7 @@ export default function RootLayout({
           <WorkoutProvider service={services.workoutService}>
             <ExerciseCatalogProvider service={catalogService}>
               <Navigation />
+              <RestAlertSync alerts={restAlerts} />
             </ExerciseCatalogProvider>
           </WorkoutProvider>
         </RestPreferenceProvider>
