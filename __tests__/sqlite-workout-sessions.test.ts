@@ -746,6 +746,7 @@ test.each([8, 9, 10])('reconciles schema version %i and preserves workout and ma
   expect(await service.discardSession('active')).toEqual({ ok: true });
   if (version === 10) {
     expect(await database.read(db => db.getAllAsync('SELECT id FROM schema_migrations ORDER BY id'))).toEqual([
+      { id: 'active-rest-deadline' },
       { id: 'create-discarded-workout-sessions' },
       { id: 'other-worktree-schema' },
       { id: 'reconcile-session-end-time-and-maximums' },

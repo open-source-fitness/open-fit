@@ -86,6 +86,7 @@ const lastLegacyVersion = 10;
 // These migrations also adopt existing databases, including the divergent versions 7 and 8.
 const migrations: Record<string, (db: LocalSqliteConnection) => Promise<void>> = {
   'reconcile-session-end-time-and-maximums': reconcileSessionAndMaximumMigrations,
+  'active-rest-deadline': db => db.execAsync('ALTER TABLE workout_sessions ADD COLUMN active_rest TEXT;'),
   'create-discarded-workout-sessions': db => db.execAsync(`CREATE TABLE IF NOT EXISTS discarded_workout_sessions (
     id TEXT PRIMARY KEY NOT NULL,
     start_operation_id TEXT NOT NULL UNIQUE

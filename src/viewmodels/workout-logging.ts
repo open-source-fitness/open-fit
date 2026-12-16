@@ -63,7 +63,7 @@ function summarizeFailures(rows: readonly LoggingRow[]): FailedSets | null {
 }
 
 export function useWorkoutLogging(service: WorkoutService) {
-  const rest = useRestTimer();
+  const rest = useRestTimer(service);
   // Commands need the latest row immediately, before React renders another press.
   const current = useRef(new Map<string, LoggingRow>());
   const ending = useRef(new Set<string>());
@@ -169,7 +169,7 @@ export function useWorkoutLogging(service: WorkoutService) {
     const saving = 'actualReps' in input;
     const failureMessage = saving ? 'Couldn’t save this set.' : 'Couldn’t clear this set.';
     try {
-      const result = saving ? await service.saveSessionSet(input) : await service.clearSessionSet(input);
+      const result = saving ? await service.saveSessionSet(input, rest.duration) : await service.clearSessionSet(input);
       if (result.ok) {
         const saved = attempt === 'retry' ? await refreshRetriedSet(input, result.set) : result.set;
         return { saved };
