@@ -83,3 +83,14 @@ test('search and group selection survive tab changes but reset on a fresh visit'
   expect(screen.getByText('Z press')).toBeVisible();
   expect(loadPayload).toHaveBeenCalledTimes(2);
 });
+
+test('focusing search dismisses the muscle menu without clearing the selected group', async () => {
+  await openCatalog();
+  await fireEvent.press(screen.getByRole('button', { name: 'Muscle group: All muscles' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Chest' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Muscle group: Chest', expanded: false }));
+  expect(screen.getByRole('button', { name: 'Chest', selected: true })).toBeVisible();
+  await fireEvent(screen.getByRole('search', { name: 'Search exercises' }), 'focus');
+  expect(screen.queryByRole('button', { name: 'Chest' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Muscle group: Chest', expanded: false })).toBeVisible();
+});
