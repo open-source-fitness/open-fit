@@ -58,3 +58,16 @@ async function expectBundledPoses() {
   await fireEvent.press(screen.getByRole('button', { name: 'Next image' }));
   expect(screen.getByRole('image', { name: 'Barbell Bench Press — Peak image' })).toHaveProp('source', localSource);
 }
+
+test('equipment totals cover the entire bundled catalog in stable order during a search', async () => {
+  await renderLocalRouter({ initialUrl: '/templates' });
+  await fireEvent.press(await screen.findByRole('button', { name: 'Exercise catalog' }));
+  await fireEvent.changeText(await screen.findByRole('search', { name: 'Search exercises' }), 'Barbell bench press');
+  await fireEvent.press(screen.getByRole('button', { name: 'Equipment: All' }));
+  expect(screen.getAllByRole('checkbox').map(row => row.props.accessibilityLabel)).toEqual([
+    'No equipment, 217 exercises', 'Barbell, 98 exercises', 'Dumbbells, 88 exercises',
+    'Kettlebells, 68 exercises', 'Other equipment, 68 exercises', 'Strength machines, 40 exercises',
+    'Resistance bands, 34 exercises', 'Cable machines, 33 exercises', 'EZ bar, 21 exercises',
+    'Smith machine, 19 exercises', 'TRX bands, 12 exercises', 'Cardio equipment, 10 exercises',
+  ]);
+});
