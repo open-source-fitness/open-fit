@@ -2,7 +2,7 @@
 
 import { randomUUID as mockRandomUUID } from 'node:crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AccessibilityInfo, Alert, Animated } from 'react-native';
+import { AccessibilityInfo, Alert, Animated, Platform } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
 import type { RestAlerts, LiveRest, LiveRestDevice } from '../src/services/rest-alerts';
@@ -13,6 +13,15 @@ import { namedDisplayStore } from '../test-support/local-router';
 import { setupSqliteRouteHarness } from '../test-support/sqlite-route';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => mockRandomUUID() }));
+
+jest.mock('expo-audio', () => ({}));
+jest.mock('expo-haptics', () => ({}));
+jest.mock('expo-notifications', () => ({
+  AndroidImportance: { DEFAULT: 3 },
+  setNotificationChannelAsync: jest.fn(),
+  getPermissionsAsync: jest.fn(),
+  requestPermissionsAsync: jest.fn(),
+}));
 
 const { closeConnections, openDatabase, service, setBeforeWrite } = setupSqliteRouteHarness();
 
@@ -1090,4 +1099,26 @@ test('a lock screen extension while closed survives the original deadline and a 
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('Android prompts once on the first rest even when fresh permission status is denied but askable', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const notifications = jest.requireMock('expo-notifications');
+  const { nativeAlerts } = jest.requireActual<typeof import('../src/services/rest-alerts')>('../src/services/rest-alerts');
+  const askable = { status: 'denied', granted: false, canAskAgain: true };
+  notifications.getPermissionsAsync.mockResolvedValue(askable);
+  notifications.requestPermissionsAsync.mockResolvedValue(askable);
+  const { device } = recordingAlerts();
+  await loggingRoute(service(), true, { ...device, requestPermission: nativeAlerts.requestPermission });
+  expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  await recordSet(1);
+  expect(notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+  const [, channel] = notifications.setNotificationChannelAsync.mock.calls[0];
+  expect(channel).not.toHaveProperty('sound');
+  await pressControl('+15s');
+  await pressControl('Skip rest');
+  await recordSet(2);
+  expect(notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+  await pressControl(/^Settings, tab/);
+  expect(screen.getByRole('button', { name: 'Open notification settings' })).toBeVisible();
 });
