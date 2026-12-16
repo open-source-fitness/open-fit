@@ -71,3 +71,21 @@ test('equipment totals cover the entire bundled catalog in stable order during a
     'Smith machine, 19 exercises', 'TRX bands, 12 exercises', 'Cardio equipment, 10 exercises',
   ]);
 });
+
+test('template selection summarizes partial equipment choices and can clear them', async () => {
+  await renderLocalRouter({ initialUrl: '/templates' });
+  await fireEvent.press(await screen.findByRole('button', { name: 'Create template' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Add exercise' }));
+  await fireEvent.changeText(await screen.findByRole('search', { name: 'Search exercises' }), 'BARBELL BENCH PRESS');
+  await fireEvent.press(screen.getByRole('button', { name: 'Equipment: All' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Barbell types' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Flat bench' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Dumbbells, 88 exercises' }));
+  expect(screen.getByText('No matching exercises')).toBeVisible();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Barbell' }));
+  expect(screen.getByRole('checkbox', { name: 'Select Barbell Bench Press' })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Equipment: Barbell + 2 more' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear equipment' }));
+  expect(screen.getByRole('button', { name: 'Equipment: All', expanded: false })).toBeVisible();
+  expect(screen.getByRole('search', { name: 'Search exercises' })).toHaveDisplayValue('BARBELL BENCH PRESS');
+});

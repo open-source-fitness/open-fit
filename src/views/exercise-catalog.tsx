@@ -11,6 +11,7 @@ import { useTemplateCatalogSelection } from '../viewmodels/template-editor';
 import { useTheme } from '../viewmodels/theme';
 import { Button, Card, Copy } from './ui';
 import { CatalogExerciseFacts, catalogExerciseFacts } from './catalog-exercise-facts';
+import { EquipmentDropdown } from './equipment-dropdown';
 import { CatalogDropdown } from './catalog-dropdown';
 import { ExerciseThumbnail } from './exercise-thumbnail';
 
@@ -129,22 +130,9 @@ export function ExerciseCatalogScreen() {
                       </Pressable>
                     ))}
                   </CatalogDropdown>
-                  <CatalogDropdown label={`Equipment: ${equipment.join(', ') || 'All'}`}
-                    onClear={equipment.length ? clearEquipment : undefined} expanded={openFilter === 'equipment'}
-                    onToggle={() => setOpenFilter(openFilter === 'equipment' ? null : 'equipment')}>
-                    {state.categories.map(({ label, count }) => (
-                      <Pressable key={label} accessibilityRole="checkbox"
-                        accessibilityLabel={`${label}, ${count} ${count === 1 ? 'exercise' : 'exercises'}`}
-                        accessibilityState={{ checked: equipment.includes(label) }}
-                        onPress={() => toggleEquipment(label)}
-                        style={styles.group}>
-                        <Ionicons name={equipment.includes(label) ? 'checkbox' : 'square-outline'}
-                          size={21} color={colors.text} accessible={false} />
-                        <Text style={{ color: colors.text, fontSize: 16, flex: 1 }}>{label}</Text>
-                        <Copy kind="muted">{count}</Copy>
-                      </Pressable>
-                    ))}
-                  </CatalogDropdown>
+                  <EquipmentDropdown categories={state.categories} selected={equipment}
+                    onSelect={toggleEquipment} onClear={clearEquipment} expanded={openFilter === 'equipment'}
+                    onToggle={() => setOpenFilter(openFilter === 'equipment' ? null : 'equipment')} />
                 </>
               ) : null}
             </View>
