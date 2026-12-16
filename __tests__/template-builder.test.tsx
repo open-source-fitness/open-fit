@@ -86,6 +86,9 @@ test('adds selected exercises to a new template draft', async () => {
   await fireEvent.changeText(screen.getByLabelText('Template title'), 'Batch plan');
   await fireEvent.press(screen.getByRole('button', { name: 'Add exercise' }));
   await fireEvent.press(await screen.findByRole('checkbox', { name: 'Select Catalog press' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Equipment: All' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Cable machines, 1 exercise' }));
+  expect(screen.queryByRole('checkbox', { name: 'Select Catalog press' })).toBeNull();
   await fireEvent.press(screen.getByRole('checkbox', { name: 'Select Catalog row' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Add 2 exercises' }));
 

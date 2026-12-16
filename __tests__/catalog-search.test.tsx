@@ -11,8 +11,8 @@ const exercises = [
   { id: 'pushup', name_en: 'Push-up', is_bodyweight: true, primary_muscles: ['pectoralis_major'], secondary_muscles: ['triceps_brachii'] },
 ];
 
-async function openCatalog() {
-  const loadPayload = jest.fn(async () => ({ schema_version: 3, count: exercises.length, exercises }));
+async function openCatalog(payload = exercises) {
+  const loadPayload = jest.fn(async () => ({ schema_version: 3, count: payload.length, exercises: payload }));
   const catalogService = createExerciseCatalogService(loadPayload);
   await renderRouter({ appDir: './app', overrides: { _layout: () => <RootLayout workoutServiceFactory={createSampleWorkoutService} displayNameStore={namedDisplayStore} catalogService={catalogService} /> } }, { initialUrl: '/templates' });
   await fireEvent.press(await screen.findByRole('button', { name: 'Exercise catalog' }));
@@ -69,10 +69,17 @@ test('search and group selection survive tab changes but reset on a fresh visit'
   await fireEvent.changeText(screen.getByRole('search', { name: 'Search exercises' }), 'press');
   await fireEvent.press(screen.getByRole('button', { name: 'Muscle group: All muscles' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Chest' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Equipment: All' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Barbell, 1 exercise' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Equipment: Barbell' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^View Bench press/ }));
+  await testRouter.back('/templates/catalog');
+  expect(screen.getByRole('button', { name: 'Equipment: Barbell' })).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: /^History, tab/ }));
   await fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
   expect(screen.getByRole('search', { name: 'Search exercises' })).toHaveDisplayValue('press');
   expect(screen.getByRole('button', { name: 'Muscle group: Chest' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Equipment: Barbell' })).toBeVisible();
   expect(screen.queryByText('Z press')).toBeNull();
   expect(loadPayload).toHaveBeenCalledTimes(1);
   await testRouter.back('/templates');
@@ -81,6 +88,7 @@ test('search and group selection survive tab changes but reset on a fresh visit'
   expect(screen.getByRole('search', { name: 'Search exercises' })).toHaveDisplayValue('');
   expect(screen.getByRole('button', { name: 'Muscle group: All muscles' })).toBeVisible();
   expect(screen.getByText('Z press')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Equipment: All' })).toBeVisible();
   expect(loadPayload).toHaveBeenCalledTimes(2);
 });
 
@@ -93,4 +101,42 @@ test('focusing search dismisses the muscle menu without clearing the selected gr
   await fireEvent(screen.getByRole('search', { name: 'Search exercises' }), 'focus');
   expect(screen.queryByRole('button', { name: 'Chest' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Muscle group: Chest', expanded: false })).toBeVisible();
+});
+
+test('equipment alternatives combine with primary group and search, and clear independently', async () => {
+  await openCatalog();
+  await fireEvent.press(screen.getByRole('button', { name: 'Equipment: All' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Dumbbells, 1 exercise' }));
+  expect(screen.getByText('Z press')).toBeVisible();
+  expect(screen.queryByText('Push-up')).toBeNull();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'No equipment, 1 exercise' }));
+  expect(screen.getByText('Push-up')).toBeVisible();
+  expect(screen.getByText('Z press')).toBeVisible();
+  expect(screen.queryByText('Bench press')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Muscle group: All muscles' }));
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Chest' }));
+  expect(screen.getByText('Push-up')).toBeVisible();
+  expect(screen.queryByText('Z press')).toBeNull();
+  await fireEvent.changeText(screen.getByRole('search', { name: 'Search exercises' }), 'press');
+  expect(screen.getByText('No matching exercises')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear equipment' }));
+  expect(screen.getByText('Bench press')).toBeVisible();
+  expect(screen.queryByText('Z press')).toBeNull();
+  expect(screen.queryByText('Push-up')).toBeNull();
+});
+
+test('unknown equipment is selectable as Other while missing data alone never qualifies', async () => {
+  await openCatalog([...exercises,
+    { id: 'new', name_en: 'New movement', equipment: 'new_device', primary_muscles: ['pectoralis_major'] },
+    { id: 'invalid', name_en: 'Missing device', is_bodyweight: false, primary_muscles: ['pectoralis_major'], secondary_muscles: [] },
+  ]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Equipment: All' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Other equipment, 1 exercise' }));
+  expect(screen.getByRole('button', { name: /^View New movement.*New device/ })).toBeVisible();
+  expect(screen.queryByText('Push-up')).toBeNull();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Other equipment, 1 exercise' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'No equipment, 1 exercise' }));
+  expect(screen.getByText('Push-up')).toBeVisible();
+  expect(screen.queryByText('Missing device')).toBeNull();
 });
