@@ -11,6 +11,7 @@ import { useTemplateCatalogSelection } from '../viewmodels/template-editor';
 import { useTheme } from '../viewmodels/theme';
 import { Button, Card, Copy } from './ui';
 import { CatalogExerciseFacts, catalogExerciseFacts } from './catalog-exercise-facts';
+import { CatalogDropdown } from './catalog-dropdown';
 import { ExerciseThumbnail } from './exercise-thumbnail';
 
 export function ExerciseCatalogScreen() {
@@ -106,39 +107,25 @@ export function ExerciseCatalogScreen() {
                     placeholderTextColor={colors.secondary}
                     value={query}
                     onChangeText={setQuery}
+                    onFocus={() => setFilterOpen(false)}
                     autoCorrect={false}
                     style={[styles.search, { color: colors.text, backgroundColor: colors.background, borderColor: colors.secondary }]}
                   />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Muscle group: ${selectedGroup ?? 'All muscles'}`}
-                    accessibilityState={{ expanded: filterOpen }}
-                    onPress={() => setFilterOpen((open) => !open)}
-                    style={[styles.search, { borderColor: colors.secondary, backgroundColor: colors.surface }]}
-                  >
-                    <Copy>Muscle group: {selectedGroup ?? 'All muscles'} {filterOpen ? '▴' : '▾'}</Copy>
-                  </Pressable>
-                  {filterOpen ? (
-                    <View style={styles.groups}>
-                      {[null, ...groups].map((group) => (
-                        <Pressable
-                          key={group ?? 'all'}
-                          accessibilityRole="button"
-                          accessibilityLabel={group ?? 'All muscles'}
-                          accessibilityState={{ selected: selectedGroup === group }}
-                          onPress={() => { setSelectedGroup(group); setFilterOpen(false); }}
-                          style={[styles.group, {
-                            borderColor: colors.border,
-                            backgroundColor: selectedGroup === group ? colors.surfaceStrong : colors.surface,
-                          }]}
-                        >
-                          <Text style={{ color: colors.text, fontSize: 16 }}>
-                            {group ?? 'All muscles'}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  ) : null}
+                  <CatalogDropdown label={`Muscle group: ${selectedGroup ?? 'All muscles'}`}
+                    expanded={filterOpen} onToggle={() => setFilterOpen((open) => !open)}>
+                    {[null, ...groups].map((group) => (
+                      <Pressable key={group ?? 'all'} accessibilityRole="button"
+                        accessibilityLabel={group ?? 'All muscles'}
+                        accessibilityState={{ selected: selectedGroup === group }}
+                        onPress={() => { setSelectedGroup(group); setFilterOpen(false); }}
+                        style={({ pressed }) => [styles.group, {
+                          backgroundColor: pressed || selectedGroup === group ? colors.surfaceStrong : colors.surface,
+                        }]}>
+                        <Text style={{ color: colors.text, fontSize: 16, flex: 1 }}>{group ?? 'All muscles'}</Text>
+                        {selectedGroup === group && <Ionicons name="checkmark" size={18} color={colors.text} accessible={false} />}
+                      </Pressable>
+                    ))}
+                  </CatalogDropdown>
                 </>
               ) : null}
             </View>
@@ -171,6 +158,5 @@ const styles = StyleSheet.create({
   footer: { paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
   footerContent: { paddingHorizontal: screenGutter, maxWidth: 700, width: '100%', alignSelf: 'center' },
   search: { borderWidth: 1, borderRadius: controlRadius, padding: 12, minHeight: 48, fontSize: 16 },
-  groups: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  group: { borderWidth: 1, borderRadius: controlRadius, padding: 12, minHeight: 48, justifyContent: 'center' },
+  group: { flexDirection: 'row', alignItems: 'center', borderRadius: controlRadius, padding: 12, minHeight: 48 },
 });
