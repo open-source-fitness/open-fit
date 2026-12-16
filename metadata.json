@@ -1,0 +1,62 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01MA084KSR2WA3H4KBSEXFCKY0",
+  "strategy": "manual-commit",
+  "branch": "fix/209-integration-review",
+  "checkpoints_count": 18,
+  "files_touched": [
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "agent-docs/development-builds.md",
+    "app/_layout.tsx",
+    "modules/openfit-rest/apple/OpenFitRest.podspec",
+    "modules/openfit-rest/apple/RestLaunchActions.swift",
+    "modules/openfit-rest/expo-module.config.json",
+    "src/models/rest-timer.ts",
+    "src/services/live-rest.ios.ts",
+    "src/services/rest-alerts.ts",
+    "src/viewmodels/rest-alerts.ts",
+    "src/viewmodels/rest-timer.ts",
+    "src/viewmodels/workout-logging.ts",
+    "src/viewmodels/workout-provider.tsx",
+    "src/views/active-workout.tsx",
+    "src/views/rest-countdown.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 48938,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3210918,
+    "output_tokens": 7127,
+    "api_call_count": 66,
+    "subagent_tokens": {
+      "input_tokens": 80219,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 11332305,
+      "output_tokens": 13764,
+      "api_call_count": 51
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 82,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 85,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

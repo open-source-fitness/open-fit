@@ -1,0 +1,79 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01MA084KSR2WA3H4KBSEXFCKY0",
+  "session_id": "01a2785f-1e7a-76d1-90de-d0d0c18abd9e",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-16T20:19:16.432347Z",
+  "branch": "fix/209-integration-review",
+  "checkpoints_count": 18,
+  "files_touched": [
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "agent-docs/development-builds.md",
+    "app/_layout.tsx",
+    "modules/openfit-rest/apple/OpenFitRest.podspec",
+    "modules/openfit-rest/apple/RestLaunchActions.swift",
+    "modules/openfit-rest/expo-module.config.json",
+    "src/models/rest-timer.ts",
+    "src/services/live-rest.ios.ts",
+    "src/services/rest-alerts.ts",
+    "src/viewmodels/rest-alerts.ts",
+    "src/viewmodels/rest-timer.ts",
+    "src/viewmodels/workout-logging.ts",
+    "src/viewmodels/workout-provider.tsx",
+    "src/views/active-workout.tsx",
+    "src/views/rest-countdown.tsx"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "de927e329e62",
+  "checkpoint_transcript_start": 2527,
+  "transcript_lines_at_start": 2527,
+  "compact_transcript_start": 470,
+  "token_usage": {
+    "input_tokens": 48938,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3210918,
+    "output_tokens": 7127,
+    "api_call_count": 66,
+    "subagent_tokens": {
+      "input_tokens": 80219,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 11332305,
+      "output_tokens": 13764,
+      "api_call_count": 51
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 570828,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 53251002,
+    "output_tokens": 60073,
+    "api_call_count": 400,
+    "subagent_tokens": {
+      "input_tokens": 635775,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 74520387,
+      "output_tokens": 88333,
+      "api_call_count": 447
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 82,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 85,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 18
+  }
+}
