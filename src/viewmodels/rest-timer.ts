@@ -1,3 +1,4 @@
+import type { LiveRestDevice } from '../services/rest-alerts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { startRest, type RestTimer } from '../models/rest-timer';
@@ -7,6 +8,12 @@ import { useRestDuration } from './rest-preferences';
 
 export type RestAction = 'shorten' | 'extend' | 'skip';
 
+function withDeadline(rest: RestTimer, deadline: number): RestTimer {
+  // Keep the start instant fixed so the ring reflects the adjusted interval.
+  const durationSeconds = rest.durationSeconds + (deadline - rest.deadline) / 1000;
+  return { ...rest, deadline, durationSeconds };
+}
+
 export function applyRestAction(rest: RestTimer, action: RestAction, now: number): RestTimer | null {
   if (action === 'skip' || now >= rest.deadline) return null;
   const step = restStepSeconds * 1000;
@@ -14,12 +21,10 @@ export function applyRestAction(rest: RestTimer, action: RestAction, now: number
     ? Math.min(rest.deadline + step, now + maxRestSeconds * 1000)
     : rest.deadline - step;
   if (deadline <= now) return null;
-  // Keep the start instant fixed so the ring reflects the adjusted interval.
-  const durationSeconds = rest.durationSeconds + (deadline - rest.deadline) / 1000;
-  return { ...rest, deadline, durationSeconds };
+  return withDeadline(rest, deadline);
 }
 
-export function useRestTimer(service: WorkoutService) {
+export function useRestTimer(service: WorkoutService, live?: LiveRestDevice) {
   const duration = useRestDuration();
   const latestDuration = useRef(duration);
   const [active, setActive] = useState<RestTimer | null>(null);
@@ -55,18 +60,20 @@ export function useRestTimer(service: WorkoutService) {
       if (!mounted || restored.current) return;
       restored.current = true;
       if (!saved) return;
+      const deadline = live?.pendingDeadline?.(saved.id);
+      if (deadline != null) saved = withDeadline(saved, deadline);
       if (!duration || saved.deadline <= Date.now()) {
         if (duration) setExpired(saved);
         void persist(saved.id, null);
         return;
       }
-      previous.current = saved;
+      if (deadline == null) previous.current = saved;
       setActive(saved);
     }).catch(() => {
       if (mounted && !restored.current) setRecoveryError(true);
     });
     return () => { mounted = false; };
-  }, [duration, service, persist]);
+  }, [duration, service, persist, live]);
 
   useEffect(() => {
     const prior = previous.current;
@@ -84,20 +91,25 @@ export function useRestTimer(service: WorkoutService) {
   useEffect(() => {
     if (!active) return;
     const timer = active;
-    function expire() {
+    function reconcile() {
       if (previous.current !== timer) return;
-      setExpired(timer);
+      const deadline = live?.pendingDeadline?.(timer.id) ?? timer.deadline;
+      if (deadline > Date.now()) {
+        if (deadline !== timer.deadline) setActive(withDeadline(timer, deadline));
+        return;
+      }
+      if (deadline !== 0) setExpired(timer);
       setActive(null);
     }
-    const timeout = setTimeout(expire, Math.max(0, active.deadline - Date.now()));
+    const timeout = setTimeout(reconcile, Math.max(0, active.deadline - Date.now()));
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active' && Date.now() >= active.deadline) expire();
+      if (state === 'active') reconcile();
     });
     return () => {
       clearTimeout(timeout);
       subscription.remove();
     };
-  }, [active]);
+  }, [active, live]);
 
   function recorded(input: SessionSetInput, hasRemaining: boolean) {
     restored.current = true;
@@ -119,8 +131,13 @@ export function useRestTimer(service: WorkoutService) {
 
   const control = useCallback((id: string, action: RestAction) => {
     const now = Date.now();
-    setActive(current => current?.id === id ? applyRestAction(current, action, now) : current);
-  }, []);
+    const deadline = live?.pendingDeadline?.(id);
+    setActive(current => {
+      if (current?.id !== id) return current;
+      if (deadline == null) return applyRestAction(current, action, now);
+      return deadline > now ? withDeadline(current, deadline) : null;
+    });
+  }, [live]);
 
   function endSession(sessionId: string) {
     restored.current = true;

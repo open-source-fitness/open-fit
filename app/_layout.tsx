@@ -44,7 +44,7 @@ export default function RootLayout({
     <ThemeProvider store={themePreferenceStore}>
       <DisplayNameProvider store={services.displayNameStore}>
         <RestPreferenceProvider store={restPreferenceStore}>
-          <WorkoutProvider service={services.workoutService}>
+          <WorkoutProvider service={services.workoutService} live={restAlerts.live}>
             <ExerciseCatalogProvider service={catalogService}>
               <Navigation />
               <RestAlertSync alerts={restAlerts} />
