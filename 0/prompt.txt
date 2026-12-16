@@ -1,0 +1,81 @@
+Scan the repo's issues for requests for the following features: integrated rest timer and filtering exercises by equipment. Read corresponding issues, and make planned work issues for those two tasks. Then, starting with integrated rest timers, start $grill-with-docs to solidify the design choices
+
+---
+
+1. yes, but give it a 45 second default
+
+---
+
+2. yes. 3. no, when an exercise completes, it just returns to the list. timer is inlt between sets in thr same exercise. 4. the timer so
+
+---
+
+4. the timer should take up most of the screen. it should be compact when moving to the exercise list its compacted, but in the details it is larger. 5. short noise and haptic, notification if phone is closed. if on thr detail screen, auto move to the next set 6.make one global setting for the v2-m1. make an investigation issue for different granularities. 7.  yes
+
+---
+
+8. sounds good 9. no, but they can skip if desired
+
+---
+
+10. recommended 11.yes 12. yes 13. yes 14.yes
+
+---
+
+Yes to all
+
+---
+
+yes to all of these
+
+---
+
+One more feature I'd like to add: Live activities (or the operating system equivalent) for rest timers. Does expo support that in its SDK?
+
+---
+
+Yes to all. On 30 include making the investigation issue as part of the process
+
+---
+
+This looks like the completed rest timer design
+
+---
+
+2: No, equipment I want to use is the correct interpretation
+4: are there actually 64 equipment types in RepDB?
+all others yes to recommendations
+
+---
+
+8: Use these categories: cable machines, dumbbells, barbell, strength machines, cardio eqiupment, TRX bands, resistance bands, other equipment.
+4: with the braoder categories, have a similar drop down filter
+the rest: recommended
+
+---
+
+13: make EZ bar its own, smith machine can be its own, benches and weight plates is included in barbell
+the rest follow the recommendation
+
+---
+
+17: order them by the amount of exercises in that category
+19: how can a category be partially selected?
+20: yes. Also change the dropdowns to look more like the shadcn Select component
+the rest follow the recommendation
+
+---
+
+all recommended
+
+---
+
+Yes, that looks correct
+
+---
+
+USe $to-spec to formalize the interviews, then $to-tickets  to split up the plan
+
+---
+
+Approved. Proceed with $implement-spec
