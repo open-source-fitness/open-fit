@@ -57,6 +57,14 @@ A broader category of muscles described by a familiar training label, such as
 Chest, Upper back, Lower back, or Calves.
 _Avoid_: Primary muscle when referring to the broader category
 
+**Equipment filter**:
+The user's choice of equipment they want to use when browsing the exercise
+catalog. A user's choice can differ from the equipment available at their gym.
+
+**Equipment category**:
+A group of equipment types users can select together in the exercise catalog.
+For example, Resistance bands includes loop bands and resistance bands.
+
 **No equipment**:
 An exercise's explicit lack of required equipment, identified from the catalog's
 bodyweight designation when equipment is absent. Missing equipment without that
@@ -93,6 +101,9 @@ _Avoid_: Workout when the distinction from a workout template matters
 **Active workout session**:
 A workout session the user has started and can continue. The user can complete
 it after recording at least one set or discard it while it has zero recorded sets.
+
+**Rest timer**:
+A countdown showing the remaining rest time between sets of the same session exercise.
 
 **Completed workout session**:
 A past workout session the user marked complete. It can have
