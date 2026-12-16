@@ -1,0 +1,62 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01MA07602D08GDZ7HSV0J5EGMZ",
+  "strategy": "manual-commit",
+  "branch": "feat/221-rest-alerts",
+  "checkpoints_count": 18,
+  "files_touched": [
+    "__tests__/rest-preferences.test.tsx",
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "app.json",
+    "app/_layout.tsx",
+    "assets/rest.wav",
+    "jest.setup.js",
+    "package-lock.json",
+    "package.json",
+    "src/services/live-rest.ts",
+    "src/services/rest-alerts.ts",
+    "src/services/rest-preference-store.ts",
+    "src/viewmodels/rest-alerts.ts",
+    "src/viewmodels/rest-preferences.tsx",
+    "src/viewmodels/rest-timer.ts",
+    "src/views/settings.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 18443,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 8769673,
+    "output_tokens": 3914,
+    "api_call_count": 41,
+    "subagent_tokens": {
+      "input_tokens": 37294,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 7203956,
+      "output_tokens": 9136,
+      "api_call_count": 39
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 67,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 69,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
