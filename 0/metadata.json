@@ -1,0 +1,74 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01MA06EYRQK937X39HX6WJ29HB",
+  "session_id": "01a2785f-1e7a-76d1-90de-d0d0c18abd9e",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-16T19:49:57.290001Z",
+  "branch": "feat/218-rest-countdown",
+  "checkpoints_count": 18,
+  "files_touched": [
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "package-lock.json",
+    "package.json",
+    "src/viewmodels/rest-preferences.tsx",
+    "src/viewmodels/rest-timer.ts",
+    "src/viewmodels/workout-logging.ts",
+    "src/views/active-workout.tsx",
+    "src/views/duration-label.ts",
+    "src/views/rest-countdown.tsx",
+    "src/views/settings.tsx"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "de927e329e62",
+  "checkpoint_transcript_start": 1251,
+  "transcript_lines_at_start": 1251,
+  "compact_transcript_start": 233,
+  "token_usage": {
+    "input_tokens": 14018,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 2967819,
+    "output_tokens": 2093,
+    "api_call_count": 17,
+    "subagent_tokens": {
+      "input_tokens": 25512,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 7546318,
+      "output_tokens": 9195,
+      "api_call_count": 50
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 436102,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 19290866,
+    "output_tokens": 36342,
+    "api_call_count": 188,
+    "subagent_tokens": {
+      "input_tokens": 369733,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 22835148,
+      "output_tokens": 31204,
+      "api_call_count": 179
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 59,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 61,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 18
+  }
+}
