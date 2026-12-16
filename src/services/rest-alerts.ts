@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { createAudioPlayer } from 'expo-audio';
@@ -32,18 +33,31 @@ export interface RestAlerts {
 export const notificationId = (id: string) => 'rest-' + id;
 const channel = ({ sound, haptics }: RestPreferences) => `rest-${Number(sound)}-${Number(haptics)}`;
 
+const androidPromptKey = 'librelift.rest.androidNotificationPrompt.v1';
+
 export const nativeAlerts: RestAlerts = {
   live: liveRestDevice,
   async requestPermission(preferences) {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(channel(preferences), {
         name: 'Rest complete', importance: Notifications.AndroidImportance.DEFAULT,
-        sound: preferences.sound ? 'default' : null, enableVibrate: preferences.haptics,
+        // Expo treats every sound string as a bundled resource filename.
+        ...(preferences.sound ? {} : { sound: null }),
+        enableVibrate: preferences.haptics,
       });
     }
     const status = await Notifications.getPermissionsAsync();
-    if (status.status !== 'undetermined') return status.granted;
-    return (await Notifications.requestPermissionsAsync()).granted;
+    if (status.granted || !status.canAskAgain) return status.granted;
+    if (Platform.OS !== 'android') {
+      return status.status === 'undetermined' && (await Notifications.requestPermissionsAsync()).granted;
+    }
+
+    // On Android 13+ notifications can be disabled before the first runtime
+    // request. A denial may still allow a second prompt, so remember asking.
+    if (await AsyncStorage.getItem(androidPromptKey)) return false;
+    const result = await Notifications.requestPermissionsAsync();
+    await AsyncStorage.setItem(androidPromptKey, 'asked');
+    return result.granted;
   },
   async schedule(rest, preferences) {
     await Notifications.scheduleNotificationAsync({
