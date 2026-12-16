@@ -57,3 +57,9 @@ export function useRestPreferences() {
   if (!model) throw new Error('RestPreferenceProvider is required.');
   return model;
 }
+
+// Standalone workout providers can operate without device settings.
+export function useRestDuration() {
+  const settings = useContext(RestContext);
+  return settings?.ready && settings.preferences.enabled ? settings.preferences.durationSeconds : null;
+}

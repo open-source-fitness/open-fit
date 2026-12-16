@@ -1,3 +1,4 @@
+import { durationLabel } from './duration-label';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -85,10 +86,6 @@ function AppearanceSettings() {
       <Copy kind="muted">{preferenceStatus}</Copy>
     </Card>
   );
-}
-
-function durationLabel(seconds: number) {
-  return [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
 }
 
 function RestSettings() {
