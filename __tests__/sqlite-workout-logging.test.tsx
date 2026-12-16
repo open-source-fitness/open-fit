@@ -1043,12 +1043,13 @@ test('only the current completion notification opens the resting placement and i
 
 test('device countdown carries the next target and accepts actions only for the current rest', async () => {
   const { device, scheduled } = recordingAlerts();
-  let visible: LiveRest | null = null;
+  let visible: LiveRest | null | undefined;
   let control: Parameters<LiveRestDevice['onAction']>[0] = () => {};
   await loggingRoute(service(), true, { ...device, live: {
     async publish(rest) { visible = rest; },
     onAction(listener) { control = listener; return () => {}; },
   } });
+  expect(visible).toBeUndefined();
   jest.useFakeTimers();
   try {
     await recordSet(1);

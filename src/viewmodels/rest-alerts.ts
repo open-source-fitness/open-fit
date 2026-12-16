@@ -37,6 +37,7 @@ export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
   useEffect(() => alerts.live?.onAction(control), [alerts, control]);
 
   const previous = useRef(active);
+  const hasRest = useRef(false);
   const scheduled = useRef<string | null>(null);
   const pending = useRef(Promise.resolve());
 
@@ -51,6 +52,9 @@ export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
 
   useEffect(() => {
     let current = true;
+    // Initial null is provisional until SQLite has restored a running or expired rest.
+    if (active || expired) hasRest.current = true;
+    if (!hasRest.current) return;
     // Finish earlier native writes before scheduling their replacements.
     pending.current = pending.current.then(async () => {
       if (!current) return;
