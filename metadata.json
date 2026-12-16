@@ -1,0 +1,53 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01MA06M7659JR67G98W72KX1DG",
+  "strategy": "manual-commit",
+  "branch": "feat/219-rest-controls",
+  "checkpoints_count": 18,
+  "files_touched": [
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "src/services/rest-preference-store.ts",
+    "src/viewmodels/rest-timer.ts",
+    "src/viewmodels/workout-logging.ts",
+    "src/views/active-workout.tsx",
+    "src/views/rest-countdown.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 11095,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3367049,
+    "output_tokens": 2325,
+    "api_call_count": 18,
+    "subagent_tokens": {
+      "input_tokens": 30036,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 5030414,
+      "output_tokens": 5790,
+      "api_call_count": 32
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 61,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 63,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
