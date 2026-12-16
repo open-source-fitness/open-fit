@@ -59,7 +59,19 @@ deadline on return and only one alert at the adjusted expiry. Check that
 skip, clearing the triggering set and ending the workout leave no pending
 alert. Repeat with Live Activities disabled to verify in-app timing.
 
-The activity becomes stale at the deadline, hides its controls and shows
-Ready if the system suspends OpenFit. The app ends it on reconciliation.
-Expo delivers button events to the running app. Check cold-launch behavior
-on a device separately because events sent before startup can be missed.
+Rebuild after changing the local OpenFitRest pod. On a cold launch the
+app delegate subscriber buffers Expo Widgets button events in memory
+until SQLite recovery. Test a tap before the original deadline that
+extends rest past that deadline. Confirm the app applies it once and
+ignores taps from a previous rest. Repeat with Skip.
+
+The buffer depends on Expo Widgets posting its in-process notification
+after the subscriber registers. An event before registration or a second
+process termination before SQLite saves the change can lose the tap.
+Recheck the notification name and payload when updating Expo Widgets.
+
+The stale date lets iOS replace controls with Ready. iOS can suspend the
+app past the deadline, so local code cannot guarantee immediate removal
+or rescheduling an alert before it fires. OpenFit ends stale activities
+once it resumes or finishes recovering the session. Verify suspension,
+cold actions and dismissal timing on physical hardware.

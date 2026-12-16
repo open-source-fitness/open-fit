@@ -35,7 +35,8 @@ function RestBanner({ rest, name, disabled, expand, skip }: {
   expand(): void;
   skip(): void;
 }) {
-  const time = durationLabel(useRemainingSeconds(rest.deadline));
+  const { logging } = useWorkouts();
+  const time = durationLabel(useRemainingSeconds(rest.deadline, logging.rest.clock));
   const { colors } = useTheme();
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: colors.surfaceStrong }}>
     <Pressable style={{ flex: 1, minHeight: 48 }} accessibilityRole="button"
@@ -52,7 +53,7 @@ export function RestCountdown({ rest, upcoming, collapse }: { rest: RestTimer; u
   useKeepAwake(undefined, { suppressDeactivateWarnings: true });
   const { colors } = useTheme();
   const { logging } = useWorkouts();
-  const seconds = useRemainingSeconds(rest.deadline);
+  const seconds = useRemainingSeconds(rest.deadline, logging.rest.clock);
   const time = durationLabel(seconds);
   return <View style={{ alignItems: 'center', gap: 16 }}>
     <Copy kind="heading">Rest</Copy>
