@@ -11,8 +11,9 @@ global duration picker from 15 seconds to 10 minutes in 15-second steps.
 Changing the duration affects future rests. Disabling the timer immediately
 cancels the current rest. Preferences persist across app restarts.
 
-The +15s and −15s buttons adjust only the current rest. Cap remaining time
-at 10 minutes and disable +15s at the cap. Stop at zero.
+The plus and minus buttons adjust only the current rest in 15-second
+increments. Cap remaining time at 10 minutes and disable plus at the cap.
+Stop at zero.
 
 [#210](https://github.com/open-source-fitness/open-fit/issues/210) investigates
 finer control separately.
@@ -35,15 +36,19 @@ list. There is no rest timer between exercises.
 
 ## Display and expiry
 
-The countdown occupies most of the exercise detail screen. A shrinking
-circular ring surrounds the remaining time in `MM:SS`. Show the upcoming
-set's target weight and reps below the countdown. Offer **−15s**, **+15s**,
-and **Skip rest**. Users can end rest early but cannot pause it. Keep the
+The countdown occupies most of the exercise detail screen. A continuous
+ring surrounds the remaining time in `MM:SS` and eases to its new position
+after adjustments. Respect Reduce Motion. Omit the upcoming set preview.
+Show a red minus, a green plus and **Skip rest**. Screen readers announce
+the 15-second step. Users can end rest early but cannot pause it. Keep the
 screen awake while the expanded countdown is visible. Restore normal screen
 timeout when rest ends or the timer is no longer expanded.
 
-Users can collapse the timer within exercise detail to review, correct
-or record sets while the countdown continues.
+A down chevron at the top right collapses the timer within exercise detail.
+The timer slides down about half a screen, shrinks into a timer bubble
+and moves up into the compact banner. Tapping that banner in the same
+exercise reverses the animation. With Reduce Motion, both transitions
+are immediate. Users can review, correct or record sets while rest continues.
 
 Only one countdown can run at a time. It stays compact on the exercise list
 and while viewing a different exercise. Recording a set in that exercise

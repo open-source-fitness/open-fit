@@ -139,12 +139,15 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
   });
   const active = logging.rest.active;
   const rest = active?.sessionId === session.id && active.sessionExerciseId === exercise.id ? active : null;
-  const [collapsedId, setCollapsedId] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ id: string; reopening: boolean } | null>(null);
+  // Only a tap on this exercise's banner should animate the next mount.
+  useEffect(() => {
+    if (!focused && banner?.reopening) setBanner(null);
+  }, [focused, banner]);
   const previousRest = useRef(rest);
   function nextUnchecked(after: number) {
     return nextUncheckedIndex(sets, after, index => rows[index].checked);
   }
-  const upcoming = rest ? nextUnchecked(rest.setNumber) : -1;
   useLayoutEffect(() => {
     const previous = previousRest.current;
     previousRest.current = rest;
@@ -204,11 +207,13 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
       headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
     }} />
     <RestRecoveryWarning />
-    {rest && focused && collapsedId !== rest.id && upcoming >= 0
-      ? <RestCountdown rest={rest} upcoming={sets[upcoming]} collapse={() => setCollapsedId(rest.id)} />
+    {rest && focused && (banner?.id !== rest.id || banner.reopening) && !allChecked
+      ? <RestCountdown key={rest.id} rest={rest} reduceMotion={reduceMotion}
+          reopening={banner?.id === rest.id && banner.reopening}
+          collapse={() => setBanner({ id: rest.id, reopening: false })} />
       : current && row ? <>
       {focused && <CompactRest session={session} disabled={setControlsDisabled} expand={exerciseId => {
-        if (exerciseId === exercise.id) setCollapsedId(null);
+        if (exerciseId === exercise.id && rest) setBanner({ id: rest.id, reopening: true });
         else router.replace({ pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId } });
       }} />}
       <Copy kind="title">{exercise.name}</Copy>
