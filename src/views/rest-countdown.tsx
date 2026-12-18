@@ -1,9 +1,7 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
-import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Animated, AppState, Easing, Pressable, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, Easing, Pressable, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { ActiveWorkoutSession } from '../models/workout';
 import type { RestTimer } from '../models/rest-timer';
@@ -134,9 +132,6 @@ function animateBanner(progress: Animated.Value, toValue: 0 | 1) {
 }
 
 function useBannerMotion(reopening: boolean, reduceMotion: boolean, collapse: () => void) {
-  const { height } = useWindowDimensions();
-  const header = useHeaderHeight();
-  const { bottom } = useSafeAreaInsets();
   const [ring, setRing] = useState({ center: 0, size: 0 });
   const [opening, setOpening] = useState(reopening && !reduceMotion);
   const [progress] = useState(() => new Animated.Value(opening ? 1 : 0));
@@ -169,21 +164,17 @@ function useBannerMotion(reopening: boolean, reduceMotion: boolean, collapse: ()
     });
   }
 
-  // Leave space for the screen gutter, tab bar and bubble on shorter displays.
-  const drop = Math.max(0, Math.min(height / 2, height - header - bottom - ring.center - 120));
-  const destination = bannerHeight / 2 - ring.center;
   const interpolate = (inputRange: number[], outputRange: number[]) =>
     progress.interpolate({ inputRange, outputRange, extrapolate: 'clamp' });
+  // Move and scale together so the dial converges on the center of the banner.
+  const morph = interpolate([0, 0.12, 0.5, 0.64], [0, 0.08, 0.92, 1]);
   return {
     begin, transitioning: opening || closing, setRing,
-    slide: interpolate([0, 0.12, 0.35, 0.46], [0, drop * 0.12, drop * 0.9, drop]),
-    controls: interpolate([0.1, 0.35], [1, 0]),
-    // The bubble takes over at the bottom of the slide, then lands in the banner.
-    travel: interpolate([0.46, 0.54, 0.78, 0.9], [0, (destination - drop) * 0.1,
-      (destination - drop) * 0.9, destination - drop]),
-    shrink: interpolate([0.1, 0.36, 0.46], [1, 0.32, ring.size ? bubbleSize / ring.size : 1]),
-    dial: interpolate([0.34, 0.46], [1, 0]),
-    bubble: interpolate([0.34, 0.45, 0.84, 0.98], [0, 1, 1, 0]),
+    controls: interpolate([0, 0.28], [1, 0]),
+    travel: morph.interpolate({ inputRange: [0, 1], outputRange: [0, bannerHeight / 2 - ring.center] }),
+    shrink: morph.interpolate({ inputRange: [0, 1], outputRange: [1, measured ? bubbleSize / ring.size : 1] }),
+    dial: interpolate([0.54, 0.66], [1, 0]),
+    bubble: interpolate([0.54, 0.66, 0.81, 0.98], [0, 1, 1, 0]),
     banner: interpolate([0.81, 1], [0, 1]),
     widen: interpolate([0.81, 1], [0.2, 1]),
   };
@@ -206,7 +197,7 @@ export function RestCountdown({ rest, reopening, reduceMotion, collapse }: {
       position: 'absolute', top: 0, width: '100%', height: bannerHeight, backgroundColor: colors.surfaceStrong,
       opacity: motion.banner, transform: [{ scaleX: motion.widen }],
     }} />}
-    <Animated.View style={{ alignItems: 'center', gap: 20, transform: [{ translateY: motion.slide }] }}>
+    <View style={{ alignItems: 'center', gap: 20 }}>
       <Animated.View style={{ width: '100%', minHeight: 48, alignItems: 'center', justifyContent: 'center',
         paddingHorizontal: 48, opacity: motion.controls }}>
         <Copy kind="heading">Rest</Copy>
@@ -215,14 +206,14 @@ export function RestCountdown({ rest, reopening, reduceMotion, collapse }: {
             position: 'absolute', right: 0, width: 48, height: 48, alignItems: 'center',
             justifyContent: 'center', opacity: pressed ? 0.6 : 1,
           })}>
-          <Ionicons name="chevron-down" size={26} color={colors.text} />
+          <Ionicons name="remove" size={26} color={colors.text} />
         </Pressable>
       </Animated.View>
       <View testID="rest-dial" onLayout={({ nativeEvent: { layout } }) => {
         if (layout.height > 0) motion.setRing({ center: layout.y + layout.height / 2, size: layout.height });
       }} style={{ width: '100%', maxWidth: 340, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View style={{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center',
-          opacity: motion.dial, transform: [{ scale: motion.shrink }] }}>
+          opacity: motion.dial, transform: [{ translateY: motion.travel }, { scale: motion.shrink }] }}>
           <Svg width="100%" height="100%" viewBox="0 0 240 240" style={{ position: 'absolute' }} accessible={false}>
             <Circle cx={120} cy={120} r={radius} fill="none" stroke={colors.surfaceStrong} strokeWidth={12} />
             <AnimatedCircle cx={120} cy={120} r={radius} fill="none" stroke={colors.activityRing} strokeWidth={12}
@@ -250,6 +241,6 @@ export function RestCountdown({ rest, reopening, reduceMotion, collapse }: {
         </View>
         <Button label="Skip rest" variant="primary" onPress={() => logging.rest.control(rest.id, 'skip')} />
       </Animated.View>
-    </Animated.View>
+    </View>
   </View>;
 }

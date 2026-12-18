@@ -44,10 +44,10 @@ the 15-second step. Users can end rest early but cannot pause it. Keep the
 screen awake while the expanded countdown is visible. Restore normal screen
 timeout when rest ends or the timer is no longer expanded.
 
-A down chevron at the top right collapses the timer within exercise detail.
-The timer slides down about half a screen, shrinks into a timer bubble
-and moves up into the compact banner. Tapping that banner in the same
-exercise reverses the animation. With Reduce Motion, both transitions
+A minimize bar at the top right collapses the timer within exercise detail.
+The dial shrinks directly into a round bubble at the center of the compact
+banner while the controls fade in place. Tapping that banner in the same
+exercise reverses the 540 ms animation. With Reduce Motion, both transitions
 are immediate. Users can review, correct or record sets while rest continues.
 
 Only one countdown can run at a time. It stays compact on the exercise list
