@@ -1,0 +1,50 @@
+There is an npm dependency error. Investigate it for me
+
+---
+
+What are the commands to apply both changes
+
+---
+
+These commands pinned the older version of expo router, correct?
+
+---
+
+Running the app on Expo Go throws a TypeError, and another error saying the native module ExpoWidget can't be found. Investigate why
+
+---
+
+Going back to the dependency issues, why does jest-preset depend on the older version of expo-router?
+
+---
+
+Here is a list of feedback I have after testing it that I'd like to iterate on (note that this manual testing happened on ios):
+- The timer countdown animation is choppy. I'd prefer something that is continuously moving, or at least appears so.
+- When adding 15 seconds on the rest timer, I'd also like a more fluid animation for that.
+- remove the up-next section of the rest timer
+- remove the collapse rest timer button, and instead put a chevron in the top right
+- change the +- 15s to just a - and + with red and green (error and success) coloring
+
+---
+
+That looks great. One adjustment: when collapsing the rest timer, can it slide down about 50% of the screen, then have a bubble move to the banner area at the top?
+
+---
+
+Looks great. Let's try adding the reverse of that animation for when the timer is being reopened after it was collapsed
+
+---
+
+Ok, now try cutting the animation time in half, to see the speed
+
+---
+
+Lets go halfway and do 540ms
+
+---
+
+Ok, commit your work so far, then try this: Rather than the screen moving down, just have it shrink into a round bubble in the section of the screen where the banner will be
+
+---
+
+That looks better. Change the chevron to a minimize symbol, and commit that.
