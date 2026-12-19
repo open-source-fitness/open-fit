@@ -1,0 +1,37 @@
+$grill-you How did you implement the rest timer screen?
+
+---
+
+What creates the animations?
+
+---
+
+What happens if I am on another screen when the timer runs out, or if I skip it while collapsed?
+
+---
+
+Why is the timer saved alongside the recorded set?
+
+---
+
+So what is saved? The timer time left, or something else?
+
+---
+
+How does the timer move to the next exercise when exipring while a user is in the expanded timer
+
+---
+
+Ok, now explain how you implemented the live activities
+
+---
+
+If the app is force closed does the live activity end?
+
+---
+
+What happens if I am in a different screen in the app, then exit the app and skip via the live activity?
+
+---
+
+What if I am in the expaneded timer in the app and skip via the live activity?
