@@ -820,3 +820,21 @@ test('discard only removes the specified active session after committed sets set
   });
   expect(await service.listSessions()).toEqual(stopped.ok ? [stopped.session] : []);
 });
+
+test('replaying a lost set receipt returns the current countdown and never restarts dismissed rest', async () => {
+  const { service } = openWorkoutStore();
+  const { session } = await startLegSession(service);
+  const input = {
+    sessionId: session.id, sessionExerciseId: session.exercises[0].id, setNumber: 1,
+    operationId: 'first', expectedVersion: 0, actualWeight: 45, actualReps: 10,
+  };
+  failCommit = 'after';
+  expect(await service.saveSessionSet(input, 45)).toEqual({ ok: false, code: 'storage-failure' });
+  await service.clearSessionSet({ ...input, expectedVersion: 1, operationId: 'clear' });
+  await service.saveSessionSet({ ...input, expectedVersion: 2, operationId: 'replacement' }, 45);
+  expect(await service.saveSessionSet(input, 45)).toMatchObject({
+    ok: true, set: { version: 1 }, committedRest: { id: 'replacement' },
+  });
+  await service.updateRest('replacement', null);
+  expect(await service.saveSessionSet(input, 45)).toMatchObject({ ok: true, committedRest: null });
+});

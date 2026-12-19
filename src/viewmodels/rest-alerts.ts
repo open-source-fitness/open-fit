@@ -66,7 +66,7 @@ function useLiveCountdown(alerts: RestAlerts, androidGranted: boolean) {
         backgroundColor: colors.background, textColor: colors.text,
         completedSets: sets.filter(set => set.actualReps !== null).length, totalSets: sets.length,
         nextSetNumber: next.setNumber, targetReps: next.targetReps, targetWeight: next.targetWeight,
-      } : null);
+      } : null, clock);
     }).catch(() => {
       // The app countdown remains usable when system surfaces are unavailable.
     });
@@ -103,7 +103,7 @@ export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
     pending.current = pending.current.then(async () => {
       if (!current) return;
       for (const id of scheduled.current) {
-        if (expired?.id !== id || AppState.currentState === 'active') {
+        if (cancelOnLaunch === id || expired?.id !== id || AppState.currentState === 'active') {
           try {
             await alerts.cancel(id);
           } catch {
