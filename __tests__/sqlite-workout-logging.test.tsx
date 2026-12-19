@@ -1,6 +1,7 @@
 /// <reference types="node" />
 
 import { randomUUID as mockRandomUUID } from 'node:crypto';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccessibilityInfo, Alert, Animated } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
@@ -228,7 +229,8 @@ test('starts, browses, resumes, and discards an empty workout, retrying lost res
   expect(await screen.findByRole('button', { name: 'Complete workout' })).toBeVisible();
 });
 
-async function loggingRoute(storage = service()) {
+async function loggingRoute(storage = service(), timing = false) {
+  await AsyncStorage.clear();
   const bench: TemplateExercise = {
     id: 'bench', catalogId: 'repdb:bench', name: 'Bench press', primaryMuscles: [], secondaryMuscles: [],
     equipment: { kind: 'required', name: 'Barbell' },
@@ -245,6 +247,12 @@ async function loggingRoute(storage = service()) {
     appDir: './app',
     overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => storage} /> },
   });
+  // The continuous logging scenarios exercise the timer-off workflow.
+  if (!timing) {
+    await fireEvent.press(await screen.findByRole('button', { name: /^Settings, tab/ }));
+    await fireEvent(await screen.findByRole('switch', { name: 'Rest timer' }), 'valueChange', false);
+    await fireEvent.press(screen.getByRole('button', { name: /^Home, tab/ }));
+  }
   await fireEvent.press(await screen.findByRole('button', { name: 'Start workout' }));
   await fireEvent.press(await screen.findByRole('button', { name: /^Logging plan/ }));
   await screen.findByRole('button', { name: 'Complete workout' });
@@ -673,4 +681,92 @@ test('a delayed clear receipt leaves a newer recording checked with its committe
   expect(screen.getByLabelText('Set 1 actual weight (lb)')).toHaveDisplayValue('107.5');
   expect(screen.getByLabelText('Set 1 actual reps')).toHaveDisplayValue('0');
   expect(screen.getByText('Attempted')).toBeVisible();
+});
+
+test('a zero-rep attempt starts rest and expiry wraps to the earliest unchecked set', async () => {
+  await loggingRoute(service(), true);
+  await goToExerciseSet(3);
+  await fireEvent.changeText(screen.getByLabelText('Set 3 actual reps'), '0');
+  jest.useFakeTimers();
+  try {
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 3' }));
+    expect(screen.getByText('00:45')).toBeVisible();
+    expect(screen.getByText('Up next · Set 1')).toBeVisible();
+    expect(screen.getByText('8 reps × 95 lb')).toBeVisible();
+    expect(screen.getByLabelText(/^Elapsed time/)).toBeVisible();
+    await act(async () => jest.advanceTimersByTime(44000));
+    expect(screen.getByText('00:01')).toBeVisible();
+    await act(async () => jest.advanceTimersByTime(1000));
+    expect(screen.getByRole('checkbox', { name: 'Record set 1', checked: false })).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('retry starts one rest, correction preserves its deadline and clearing the triggering set cancels it', async () => {
+  let loseResponse = false;
+  const storage = service(() => {
+    const lose = loseResponse;
+    loseResponse = false;
+    return lose;
+  });
+  await loggingRoute(storage, true);
+  jest.useFakeTimers();
+  try {
+    loseResponse = true;
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
+    expect(screen.queryByRole('timer')).toBeNull();
+    await act(async () => jest.advanceTimersByTime(10000));
+    await fireEvent.press(screen.getByRole('button', { name: 'Retry set 1' }));
+    expect(screen.getByText('00:45')).toBeVisible();
+    await act(async () => jest.advanceTimersByTime(5000));
+    await fireEvent.press(screen.getByRole('button', { name: 'Collapse rest timer' }));
+    const reps = screen.getByLabelText('Set 1 actual reps');
+    await fireEvent.changeText(reps, '6');
+    await fireEvent(reps, 'blur');
+    expect(screen.getByText('00:40')).toBeVisible();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
+    expect(screen.queryByText('00:40')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Record set 1', checked: false })).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('duration applies to future rests, disabling cancels and the last set returns to the list', async () => {
+  await loggingRoute(service(), true);
+  const settings = () => fireEvent.press(screen.getByRole('button', { name: /^Settings, tab/ }));
+  const resume = () => fireEvent.press(screen.getByRole('button', { name: /^Templates, tab/ }));
+  jest.useFakeTimers();
+  try {
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
+    await settings();
+    await fireEvent.press(screen.getByRole('button', { name: 'Rest duration: 00:45' }));
+    await fireEvent.press(screen.getByRole('radio', { name: '01:30' }));
+    await resume();
+    expect(screen.getByText('00:45')).toBeVisible();
+    await act(async () => jest.advanceTimersByTime(45000));
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 2' }));
+    expect(screen.getByText('01:30')).toBeVisible();
+    await fireEvent.press(screen.getByRole('button', { name: 'Collapse rest timer' }));
+    await previousSet();
+    await act(async () => jest.advanceTimersByTime(3000));
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
+    expect(screen.getByText('01:27')).toBeVisible();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
+    expect(screen.getByText('01:30')).toBeVisible();
+    await settings();
+    await fireEvent(screen.getByRole('switch', { name: 'Rest timer' }), 'valueChange', false);
+    await resume();
+    expect(screen.queryByRole('timer')).toBeNull();
+    await settings();
+    await fireEvent(screen.getByRole('switch', { name: 'Rest timer' }), 'valueChange', true);
+    await resume();
+    await goToExerciseSet(3);
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 3' }));
+    expect(screen.getByRole('button', { name: /^Bench press.*3 of 3 sets recorded/ })).toBeVisible();
+    expect(screen.queryByRole('timer')).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
 });
