@@ -1,0 +1,21 @@
+How are controls handled on Android?
+
+---
+
+For live activities
+
+---
+
+If a user tries to tap the minus or skip button after the timer deadline has passed, what will happen?
+
+---
+
+While JavaScript isn't running, if a plus or minus control is sent to a deadline that hasn't passed, what happens if an earlier JavaScript write with the same REST ID arrives afterwards?
+
+---
+
+Are there any rest states stored besides the absolute deadline?
+
+---
+
+Explain all of these fields a little more comprehensively for me.
