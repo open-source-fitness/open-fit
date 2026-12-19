@@ -11,8 +11,9 @@ global duration picker from 15 seconds to 10 minutes in 15-second steps.
 Changing the duration affects future rests. Disabling the timer immediately
 cancels the current rest. Preferences persist across app restarts.
 
-The +15s and −15s buttons adjust only the current rest. Cap remaining time
-at 10 minutes and disable +15s at the cap. Stop at zero.
+The plus and minus buttons adjust only the current rest in 15-second
+increments. Cap remaining time at 10 minutes and disable plus at the cap.
+Stop at zero.
 
 [#210](https://github.com/open-source-fitness/open-fit/issues/210) investigates
 finer control separately.
@@ -35,15 +36,19 @@ list. There is no rest timer between exercises.
 
 ## Display and expiry
 
-The countdown occupies most of the exercise detail screen. A shrinking
-circular ring surrounds the remaining time in `MM:SS`. Show the upcoming
-set's target weight and reps below the countdown. Offer **−15s**, **+15s**,
-and **Skip rest**. Users can end rest early but cannot pause it. Keep the
+The countdown occupies most of the exercise detail screen. A continuous
+ring surrounds the remaining time in `MM:SS` and eases to its new position
+after adjustments. Respect Reduce Motion. Omit the upcoming set preview.
+Show a red minus, a green plus and **Skip rest**. Screen readers announce
+the 15-second step. Users can end rest early but cannot pause it. Keep the
 screen awake while the expanded countdown is visible. Restore normal screen
 timeout when rest ends or the timer is no longer expanded.
 
-Users can collapse the timer within exercise detail to review, correct
-or record sets while the countdown continues.
+A minimize bar at the top right collapses the timer within exercise detail.
+The dial shrinks directly into a round bubble at the center of the compact
+banner while the controls fade in place. Tapping that banner in the same
+exercise reverses the 540 ms animation. With Reduce Motion, both transitions
+are immediate. Users can review, correct or record sets while rest continues.
 
 Only one countdown can run at a time. It stays compact on the exercise list
 and while viewing a different exercise. Recording a set in that exercise
@@ -52,7 +57,9 @@ The compact view shows the exercise name, remaining time and **Skip rest**.
 Tapping the countdown opens the expanded timer for that exercise.
 
 Skip rest and subtracting to zero end rest immediately and silently.
-Cancel any pending alert for that rest. On both expiry and early dismissal,
+Cancel any pending alert for that rest. On expiry or skip, the expanded
+dial shrinks in place and fades away over 540 ms without a bubble or
+banner. Reduce Motion skips this effect. On both expiry and early dismissal,
 advance only when viewing the resting exercise. Select the next unchecked
 set, wrapping to the earliest unchecked set if necessary. On the exercise
 list or another exercise, dismiss the compact timer and stay on that screen.
@@ -87,9 +94,15 @@ notification with Live Updates where supported. Keep the completion alert
 separate. [#211](https://github.com/open-source-fitness/open-fit/issues/211)
 investigates extending this display to the whole workout.
 
-Show the exercise name, remaining time, circular progress and upcoming
-set's target weight and reps on the lock screen. Offer **−15s**, **+15s**
-and **Skip rest** wherever the operating system permits. Apply the same
+Use the app's resolved Light, Dark or System background and text colors
+for iOS Live Activity banners. Update them during rest without changing
+the deadline. Leave the Dynamic Island background to iOS.
+
+On iOS, show one circular countdown and the current exercise's recorded
+set count, such as “2 of 3 complete”. Place a red minus, a green plus
+and **Skip rest** below the counter. On Android, show the exercise name,
+remaining time, circular progress and upcoming set's target weight and reps.
+Offer **−15s**, **+15s** and **Skip rest** where supported. Apply the same
 limits and silent dismissal rules as in the app.
 
 Keep the app, live countdown and scheduled alert in sync after adjustments,

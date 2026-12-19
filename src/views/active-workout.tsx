@@ -1,6 +1,6 @@
 import { nextUncheckedIndex } from '../models/rest-timer';
 import { Stack, useIsFocused, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { Alert, Animated, Easing, Keyboard, StyleSheet, View } from 'react-native';
 import type { ActiveWorkoutSession, SessionExercise } from '../models/workout';
 import { useActiveWorkout, useEndWorkout } from '../viewmodels/active-workout';
@@ -139,12 +139,15 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
   });
   const active = logging.rest.active;
   const rest = active?.sessionId === session.id && active.sessionExerciseId === exercise.id ? active : null;
-  const [collapsedId, setCollapsedId] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ id: string; reopening: boolean } | null>(null);
+  // Only a tap on this exercise's banner should animate the next mount.
+  useEffect(() => {
+    if (!focused && banner?.reopening) setBanner(null);
+  }, [focused, banner]);
   const previousRest = useRef(rest);
   function nextUnchecked(after: number) {
     return nextUncheckedIndex(sets, after, index => rows[index].checked);
   }
-  const upcoming = rest ? nextUnchecked(rest.setNumber) : -1;
   useLayoutEffect(() => {
     const previous = previousRest.current;
     previousRest.current = rest;
@@ -178,6 +181,15 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
   const current = sets[position];
   const row = rows[position];
   const allChecked = rows.length > 0 && rows.every(item => item.checked);
+  // Retain only the outgoing view. The session timer and its alerts end immediately.
+  const expanded = focused && rest && !allChecked && (banner?.id !== rest.id || banner.reopening) ? rest : null;
+  const [outgoing, setOutgoing] = useState<typeof rest>(null);
+  const finishExit = useCallback(() => setOutgoing(null), []);
+  useLayoutEffect(() => {
+    if (reduceMotion || !focused || allChecked) setOutgoing(null);
+    else if (active) setOutgoing(expanded);
+  }, [active, expanded, focused, allChecked, reduceMotion]);
+  const dial = expanded ?? (!active && focused && !allChecked && !reduceMotion ? outgoing : null);
   const allRecorded = allChecked && rows.every(item => !item.pending && !item.error);
   const hadUnrecordedSets = useRef(!allChecked);
   const setControlsDisabled = logging.endingWorkout;
@@ -204,11 +216,14 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
       headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
     }} />
     <RestRecoveryWarning />
-    {rest && focused && collapsedId !== rest.id && upcoming >= 0
-      ? <RestCountdown rest={rest} upcoming={sets[upcoming]} collapse={() => setCollapsedId(rest.id)} />
+    {dial
+      ? <RestCountdown key={dial.id} rest={dial} reduceMotion={reduceMotion}
+          onExit={expanded ? undefined : finishExit}
+          reopening={banner?.id === dial.id && banner.reopening}
+          collapse={() => setBanner({ id: dial.id, reopening: false })} />
       : current && row ? <>
       {focused && <CompactRest session={session} disabled={setControlsDisabled} expand={exerciseId => {
-        if (exerciseId === exercise.id) setCollapsedId(null);
+        if (exerciseId === exercise.id && rest) setBanner({ id: rest.id, reopening: true });
         else router.replace({ pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId } });
       }} />}
       <Copy kind="title">{exercise.name}</Copy>

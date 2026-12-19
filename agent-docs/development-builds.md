@@ -52,8 +52,9 @@ Provision the app and its extension
 `group.org.opensourcefitness.openfit`. Build a development client. The
 extension uses local ActivityKit updates and needs no push server.
 
-On a device, start a rest in airplane mode. Compare exercise, upcoming
-targets and countdown on the Lock Screen and Dynamic Island where available.
+On a device, start a rest in airplane mode. Check that the Lock Screen and
+Dynamic Island each show a single timer. Confirm the completed set count
+changes after recording out of order or clearing an earlier set.
 On iOS 17 or later, shorten, extend and skip while locked. Verify the same
 deadline on return and only one alert at the adjusted expiry. Check that
 skip, clearing the triggering set and ending the workout leave no pending

@@ -23,6 +23,7 @@ export const themes = {
     border: '#AAB5BF',
     onAccent: chrome.onAccent,
     error: '#A02523',
+    success: '#21723D',
   },
   dark: {
     background: '#131A24',
@@ -35,5 +36,6 @@ export const themes = {
     border: '#49576B',
     onAccent: chrome.onAccent,
     error: '#FFA39B',
+    success: '#71D99A',
   },
 };

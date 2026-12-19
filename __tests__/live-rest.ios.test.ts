@@ -1,3 +1,4 @@
+import { themes } from '../src/theme/palette';
 import type { LiveRest } from '../src/services/rest-alerts';
 
 const mockActivity = { getId: () => 'ios-instance', update: jest.fn(), end: jest.fn() };
@@ -22,11 +23,13 @@ afterEach(() => jest.restoreAllMocks());
 
 const rest: LiveRest = {
   id: 'save-1', sessionId: 'session', sessionExerciseId: 'bench', setNumber: 1, durationSeconds: 45,
-  deadline: Date.now() + 45000, exerciseName: 'Bench press', nextSetNumber: 2, targetWeight: 105,
+  deadline: Date.now() + 45000, exerciseName: 'Bench press', completedSets: 1, totalSets: 3,
+  backgroundColor: themes.light.background, textColor: themes.light.text,
+  nextSetNumber: 2, targetWeight: 105,
   targetReps: 6, notificationId: 'rest-save-1',
 };
 
-test('iOS sends the next target with a stale date, adjusts in place and dismisses on skip', async () => {
+test('iOS sends exercise progress with a stale date, adjusts in place and dismisses on skip', async () => {
   const { liveRestDevice } = jest.requireActual<typeof import('../src/services/live-rest.ios')>('../src/services/live-rest.ios');
   const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
   jest.spyOn(Platform, 'Version', 'get').mockReturnValue('17.0');
