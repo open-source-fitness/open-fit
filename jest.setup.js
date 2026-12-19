@@ -35,3 +35,20 @@ jest.mock('./node_modules/expo-router/build/native-tabs/NativeTabsView', () => {
     },
   };
 });
+
+// Route tests inject a recording device for notification scenarios.
+jest.mock('./src/services/rest-alerts', () => ({
+  notificationId: id => "rest-" + id,
+  nativeAlerts: {
+    requestPermission: async () => true,
+    schedule: async () => {},
+    cancel: async () => {},
+    feedback: () => {},
+    onOpen: () => () => {},
+  },
+}));
+
+jest.mock('expo-notifications', () => ({
+  getExactAlarmPermissionsAsync: jest.fn().mockResolvedValue({ granted: true, canAskAgain: true }),
+  requestExactAlarmPermissionsAsync: jest.fn(),
+}));
