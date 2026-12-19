@@ -11,6 +11,8 @@ import { useState } from 'react';
 import type { DisplayNameStore } from '../src/services/display-name-store';
 import { bundledExerciseCatalogService, type ExerciseCatalogService } from '../src/services/exercise-catalog-service';
 import { createNativeServices } from '../src/services/native-services';
+import { restPreferenceStore } from '../src/services/rest-preference-store';
+import { RestPreferenceProvider } from '../src/viewmodels/rest-preferences';
 import { themePreferenceStore } from '../src/services/theme-preference-store';
 import type { WorkoutService } from '../src/services/workout-service';
 import { DisplayNameProvider, useDisplayName } from '../src/viewmodels/display-name';
@@ -38,11 +40,13 @@ export default function RootLayout({
   return (
     <ThemeProvider store={themePreferenceStore}>
       <DisplayNameProvider store={services.displayNameStore}>
-        <WorkoutProvider service={services.workoutService}>
-          <ExerciseCatalogProvider service={catalogService}>
-            <Navigation />
-          </ExerciseCatalogProvider>
-        </WorkoutProvider>
+        <RestPreferenceProvider store={restPreferenceStore}>
+          <WorkoutProvider service={services.workoutService}>
+            <ExerciseCatalogProvider service={catalogService}>
+              <Navigation />
+            </ExerciseCatalogProvider>
+          </WorkoutProvider>
+        </RestPreferenceProvider>
       </DisplayNameProvider>
     </ThemeProvider>
   );
