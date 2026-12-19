@@ -1,6 +1,6 @@
 import { nextUncheckedIndex } from '../models/rest-timer';
 import { Stack, useIsFocused, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { Alert, Animated, Easing, Keyboard, StyleSheet, View } from 'react-native';
 import type { ActiveWorkoutSession, SessionExercise } from '../models/workout';
 import { useActiveWorkout, useEndWorkout } from '../viewmodels/active-workout';
@@ -181,6 +181,15 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
   const current = sets[position];
   const row = rows[position];
   const allChecked = rows.length > 0 && rows.every(item => item.checked);
+  // Retain only the outgoing view. The session timer and its alerts end immediately.
+  const expanded = focused && rest && !allChecked && (banner?.id !== rest.id || banner.reopening) ? rest : null;
+  const [outgoing, setOutgoing] = useState<typeof rest>(null);
+  const finishExit = useCallback(() => setOutgoing(null), []);
+  useLayoutEffect(() => {
+    if (reduceMotion || !focused || allChecked) setOutgoing(null);
+    else if (active) setOutgoing(expanded);
+  }, [active, expanded, focused, allChecked, reduceMotion]);
+  const dial = expanded ?? (!active && focused && !allChecked && !reduceMotion ? outgoing : null);
   const allRecorded = allChecked && rows.every(item => !item.pending && !item.error);
   const hadUnrecordedSets = useRef(!allChecked);
   const setControlsDisabled = logging.endingWorkout;
@@ -207,10 +216,11 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
       headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
     }} />
     <RestRecoveryWarning />
-    {rest && focused && (banner?.id !== rest.id || banner.reopening) && !allChecked
-      ? <RestCountdown key={rest.id} rest={rest} reduceMotion={reduceMotion}
-          reopening={banner?.id === rest.id && banner.reopening}
-          collapse={() => setBanner({ id: rest.id, reopening: false })} />
+    {dial
+      ? <RestCountdown key={dial.id} rest={dial} reduceMotion={reduceMotion}
+          onExit={expanded ? undefined : finishExit}
+          reopening={banner?.id === dial.id && banner.reopening}
+          collapse={() => setBanner({ id: dial.id, reopening: false })} />
       : current && row ? <>
       {focused && <CompactRest session={session} disabled={setControlsDisabled} expand={exerciseId => {
         if (exerciseId === exercise.id && rest) setBanner({ id: rest.id, reopening: true });

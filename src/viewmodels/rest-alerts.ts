@@ -4,6 +4,7 @@ import { AppState, Platform } from 'react-native';
 import { notificationId, type RestAlerts } from '../services/rest-alerts';
 import { useRestPreferences } from './rest-preferences';
 import { nextUncheckedIndex } from '../models/rest-timer';
+import { useTheme } from './theme';
 import { useWorkouts } from './workout-provider';
 
 function useNotificationNavigation(alerts: RestAlerts) {
@@ -39,10 +40,11 @@ function useLiveCountdown(alerts: RestAlerts, androidGranted: boolean) {
   const { service, logging: { rest: { active, expired, control, clock, targetRevision, recoveryComplete } } } = useWorkouts();
   const pending = useRef(Promise.resolve());
   const live = alerts.live;
+  const { colors, ready } = useTheme();
   useEffect(() => live?.onAction(control), [live, control]);
 
   useEffect(() => {
-    if (!live) return;
+    if (!live || (active && !ready)) return;
     // Do not remove a native countdown while SQLite is still loading.
     if (!active && !expired && !recoveryComplete) return;
     let current = true;
@@ -61,13 +63,15 @@ function useLiveCountdown(alerts: RestAlerts, androidGranted: boolean) {
       const next = sets[nextUncheckedIndex(sets, active.setNumber, index => sets[index].actualReps !== null)];
       await live.publish(exercise && next && clock() < active.deadline ? {
         ...active, notificationId: notificationId(active.id), exerciseName: exercise.name,
+        backgroundColor: colors.background, textColor: colors.text,
+        completedSets: sets.filter(set => set.actualReps !== null).length, totalSets: sets.length,
         nextSetNumber: next.setNumber, targetReps: next.targetReps, targetWeight: next.targetWeight,
       } : null);
     }).catch(() => {
       // The app countdown remains usable when system surfaces are unavailable.
     });
     return () => { current = false; };
-  }, [active, expired, live, service, clock, targetRevision, recoveryComplete, androidGranted]);
+  }, [active, expired, live, service, clock, targetRevision, recoveryComplete, androidGranted, colors, ready]);
 }
 
 export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {

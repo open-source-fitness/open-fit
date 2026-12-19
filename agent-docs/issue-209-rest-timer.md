@@ -57,7 +57,9 @@ The compact view shows the exercise name, remaining time and **Skip rest**.
 Tapping the countdown opens the expanded timer for that exercise.
 
 Skip rest and subtracting to zero end rest immediately and silently.
-Cancel any pending alert for that rest. On both expiry and early dismissal,
+Cancel any pending alert for that rest. On expiry or skip, the expanded
+dial shrinks in place and fades away over 540 ms without a bubble or
+banner. Reduce Motion skips this effect. On both expiry and early dismissal,
 advance only when viewing the resting exercise. Select the next unchecked
 set, wrapping to the earliest unchecked set if necessary. On the exercise
 list or another exercise, dismiss the compact timer and stay on that screen.
@@ -92,9 +94,15 @@ notification with Live Updates where supported. Keep the completion alert
 separate. [#211](https://github.com/open-source-fitness/open-fit/issues/211)
 investigates extending this display to the whole workout.
 
-Show the exercise name, remaining time, circular progress and upcoming
-set's target weight and reps on the lock screen. Offer **−15s**, **+15s**
-and **Skip rest** wherever the operating system permits. Apply the same
+Use the app's resolved Light, Dark or System background and text colors
+for iOS Live Activity banners. Update them during rest without changing
+the deadline. Leave the Dynamic Island background to iOS.
+
+On iOS, show one circular countdown and the current exercise's recorded
+set count, such as “2 of 3 complete”. Place a red minus, a green plus
+and **Skip rest** below the counter. On Android, show the exercise name,
+remaining time, circular progress and upcoming set's target weight and reps.
+Offer **−15s**, **+15s** and **Skip rest** where supported. Apply the same
 limits and silent dismissal rules as in the app.
 
 Keep the app, live countdown and scheduled alert in sync after adjustments,

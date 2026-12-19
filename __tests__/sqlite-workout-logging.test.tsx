@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccessibilityInfo, Alert, Animated, Platform } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
+import { themes } from '../src/theme/palette';
 import type { RestAlerts, LiveRest, LiveRestDevice } from '../src/services/rest-alerts';
 import type { TemplateExercise } from '../src/models/workout';
 import { createLocalDatabase } from '../src/services/local-database';
@@ -817,7 +818,34 @@ test('collapsing and reopening reverse the same transition without stopping the 
       start.mock.calls[0][0]({ finished: true });
     });
     expect(screen.getByText('00:43')).toBeVisible();
+    start.mockClear();
     await pressControl('Skip rest');
+    expect(screen.queryByRole('button', { name: /^Bench press, rest/ })).toBeNull();
+    expect(screen.getByTestId('rest-dial', { includeHiddenElements: true })).toBeOnTheScreen();
+    await act(() => start.mock.calls[0][0]({ finished: true }));
+    expect(screen.getByText('Exercise set 2 of 3')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('expiry ends the live rest before the dial disappears and reveals the next set', async () => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const { device, cues } = recordingAlerts();
+  await loggingRoute(service(), true, device);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    await fireEvent(screen.getByTestId('rest-dial'), 'layout', {
+      nativeEvent: { layout: { width: 320, height: 320, x: 0, y: 68 } },
+    });
+    const start = jest.fn();
+    jest.spyOn(Animated, 'timing').mockReturnValue({ start, stop: jest.fn(), reset: jest.fn() });
+    await act(async () => jest.advanceTimersByTime(45000));
+    expect(cues).toEqual(['sound haptics']);
+    expect(screen.queryByRole('button', { name: /^Bench press, rest/ })).toBeNull();
+    expect(screen.getByTestId('rest-dial', { includeHiddenElements: true })).toBeOnTheScreen();
+    await act(() => start.mock.calls[0][0]({ finished: true }));
     expect(screen.getByText('Exercise set 2 of 3')).toBeVisible();
   } finally {
     jest.useRealTimers();
@@ -1104,6 +1132,23 @@ test('only the current completion notification opens the resting placement and i
   }
 });
 
+test('changing appearance updates the active rest banner without moving its deadline', async () => {
+  const { device, scheduled } = recordingAlerts();
+  let visible: LiveRest | null | undefined;
+  await loggingRoute(service(), true, { ...device, live: {
+    async publish(rest) { visible = rest; },
+    onAction: () => () => {},
+  } });
+  await recordSet(1);
+  const [[id, deadline]] = scheduled;
+  await pressControl(/^Settings, tab/);
+  for (const [label, colors] of [['Dark', themes.dark], ['Light', themes.light]] as const) {
+    await fireEvent.press(screen.getByRole('radio', { name: label }));
+    expect(visible).toMatchObject({ id, deadline, backgroundColor: colors.background, textColor: colors.text });
+    expect(scheduled.get(id)).toBe(deadline);
+  }
+});
+
 test('device countdown carries the next target and accepts actions only for the current rest', async () => {
   const { device, scheduled } = recordingAlerts();
   let visible: LiveRest | null | undefined;
@@ -1117,7 +1162,8 @@ test('device countdown carries the next target and accepts actions only for the 
   try {
     await recordSet(1);
     const [id] = scheduled.keys();
-    expect(visible).toMatchObject({ id, exerciseName: 'Bench press', nextSetNumber: 2, targetWeight: 105, targetReps: 6 });
+    expect(visible).toMatchObject({ id, exerciseName: 'Bench press', completedSets: 1, totalSets: 3,
+      nextSetNumber: 2, targetWeight: 105, targetReps: 6 });
     await act(async () => control('stale', 'skip'));
     expect(screen.getByText('00:45')).toBeVisible();
     await act(async () => control(id, 'extend'));
@@ -1235,11 +1281,11 @@ test('clearing another set refreshes the wrapped live target without changing re
   await nextSet();
   await recordSet(3);
   const [[id, deadline]] = scheduled;
-  expect(visible).toMatchObject({ id, deadline, nextSetNumber: 2 });
+  expect(visible).toMatchObject({ id, deadline, nextSetNumber: 2, completedSets: 2, totalSets: 3 });
   await pressControl('Collapse rest timer');
   await goToExerciseSet(1);
   await recordSet(1);
-  expect(visible).toMatchObject({ id, deadline, nextSetNumber: 1 });
+  expect(visible).toMatchObject({ id, deadline, nextSetNumber: 1, completedSets: 1, totalSets: 3 });
   await pressControl(/^Bench press, rest/);
   expect(screen.getByRole('timer')).toBeVisible();
 });

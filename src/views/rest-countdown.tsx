@@ -1,6 +1,6 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Pressable, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { ActiveWorkoutSession } from '../models/workout';
@@ -125,41 +125,51 @@ function Adjustment({ add, disabled = false, onPress }: { add: boolean; disabled
   </Pressable>;
 }
 
-function animateBanner(progress: Animated.Value, toValue: 0 | 1) {
+function animateRestTransition(progress: Animated.Value, toValue: 0 | 1) {
   return Animated.timing(progress, {
     toValue, duration: 540, easing: Easing.linear, useNativeDriver: true,
   });
 }
 
-function useBannerMotion(reopening: boolean, reduceMotion: boolean, collapse: () => void) {
+function useRestTransition(reopening: boolean, reduceMotion: boolean, collapse: () => void, onExit?: () => void) {
   const [ring, setRing] = useState({ center: 0, size: 0 });
   const [opening, setOpening] = useState(reopening && !reduceMotion);
   const [progress] = useState(() => new Animated.Value(opening ? 1 : 0));
   const [closing, setClosing] = useState(false);
   useEffect(() => () => progress.stopAnimation(), [progress]);
 
-  // Start at the banner and wait for the dial's position before reversing its path.
   const measured = ring.size > 0;
-  useEffect(() => {
-    if (!opening) return;
+  useLayoutEffect(() => {
+    if (!onExit) return;
+    if (!measured || reduceMotion) return onExit();
+    const animation = animateRestTransition(progress, 1);
+    animation.start(({ finished }) => {
+      if (finished) onExit();
+    });
+    return () => animation.stop();
+  }, [measured, onExit, progress, reduceMotion]);
+
+  // Start at the banner and wait for the dial's position before reversing its path.
+  useLayoutEffect(() => {
+    if (!opening || onExit) return;
     if (reduceMotion) {
       progress.setValue(0);
       setOpening(false);
       return;
     }
     if (!measured) return;
-    const animation = animateBanner(progress, 0);
+    const animation = animateRestTransition(progress, 0);
     animation.start(({ finished }) => {
       if (finished) setOpening(false);
     });
     return () => animation.stop();
-  }, [measured, opening, progress, reduceMotion]);
+  }, [measured, onExit, opening, progress, reduceMotion]);
 
   function begin() {
-    if (opening || closing) return;
+    if (onExit || opening || closing) return;
     if (reduceMotion || !measured) return collapse();
     setClosing(true);
-    animateBanner(progress, 1).start(({ finished }) => {
+    animateRestTransition(progress, 1).start(({ finished }) => {
       if (finished) collapse();
     });
   }
@@ -171,16 +181,19 @@ function useBannerMotion(reopening: boolean, reduceMotion: boolean, collapse: ()
   return {
     begin, transitioning: opening || closing, setRing,
     controls: interpolate([0, 0.28], [1, 0]),
-    travel: morph.interpolate({ inputRange: [0, 1], outputRange: [0, bannerHeight / 2 - ring.center] }),
-    shrink: morph.interpolate({ inputRange: [0, 1], outputRange: [1, measured ? bubbleSize / ring.size : 1] }),
-    dial: interpolate([0.54, 0.66], [1, 0]),
+    travel: onExit ? 0 : morph.interpolate({ inputRange: [0, 1], outputRange: [0, bannerHeight / 2 - ring.center] }),
+    shrink: onExit
+      ? interpolate([0, 0.15, 0.78, 1], [1, 0.96, 0.12, 0])
+      : morph.interpolate({ inputRange: [0, 1], outputRange: [1, measured ? bubbleSize / ring.size : 1] }),
+    dial: onExit ? interpolate([0.18, 0.93], [1, 0]) : interpolate([0.54, 0.66], [1, 0]),
     bubble: interpolate([0.54, 0.66, 0.81, 0.98], [0, 1, 1, 0]),
     banner: interpolate([0.81, 1], [0, 1]),
     widen: interpolate([0.81, 1], [0.2, 1]),
   };
 }
 
-export function RestCountdown({ rest, reopening, reduceMotion, collapse }: {
+export function RestCountdown({ rest, reopening, reduceMotion, collapse, onExit }: {
+  onExit?: () => void;
   reopening: boolean;
   rest: RestTimer;
   reduceMotion: boolean;
@@ -191,9 +204,11 @@ export function RestCountdown({ rest, reopening, reduceMotion, collapse }: {
   const { logging } = useWorkouts();
   const seconds = useRemainingSeconds(rest.deadline, logging.rest.clock);
   const { offset, scale } = useRestAnimation(rest, logging.rest.clock, reduceMotion);
-  const motion = useBannerMotion(reopening, reduceMotion, collapse);
-  return <View pointerEvents={motion.transitioning ? 'none' : 'auto'}>
-    {motion.transitioning && <Animated.View style={{
+  const motion = useRestTransition(reopening, reduceMotion, collapse, onExit);
+  const showBanner = motion.transitioning && !onExit;
+  return <View pointerEvents={motion.transitioning || onExit ? 'none' : 'auto'}
+    accessibilityElementsHidden={!!onExit} importantForAccessibility={onExit ? 'no-hide-descendants' : 'auto'}>
+    {showBanner && <Animated.View style={{
       position: 'absolute', top: 0, width: '100%', height: bannerHeight, backgroundColor: colors.surfaceStrong,
       opacity: motion.banner, transform: [{ scaleX: motion.widen }],
     }} />}
@@ -227,7 +242,7 @@ export function RestCountdown({ rest, reopening, reduceMotion, collapse }: {
             {durationLabel(seconds)}
           </Animated.Text>
         </Animated.View>
-        {motion.transitioning && <Animated.View accessible={false} style={{
+        {showBanner && <Animated.View accessible={false} style={{
           position: 'absolute', width: bubbleSize, height: bubbleSize, borderRadius: bubbleSize / 2, backgroundColor: colors.accent,
           alignItems: 'center', justifyContent: 'center', opacity: motion.bubble, transform: [{ translateY: motion.travel }],
         }}>
