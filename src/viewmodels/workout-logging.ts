@@ -269,6 +269,7 @@ export function useWorkoutLogging(service: WorkoutService) {
       const failures = summarizeFailures(sessionRows(sessionId));
       const ended = await action(failures);
       if (!ended) return;
+      rest.endSession(sessionId);
 
       const remainingRows = new Map(current.current);
       for (const row of sessionRows(sessionId)) remainingRows.delete(rowKey(row.location));
