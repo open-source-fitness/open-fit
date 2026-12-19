@@ -46,7 +46,7 @@ export default function RootLayout({
       <DisplayNameProvider store={services.displayNameStore}>
         <RestPreferenceProvider store={restPreferenceStore}
           alarms={Platform.OS === 'android' ? Notifications : undefined}>
-          <WorkoutProvider service={services.workoutService}>
+          <WorkoutProvider service={services.workoutService} live={restAlerts.live}>
             <ExerciseCatalogProvider service={catalogService}>
               <Navigation />
               <RestAlertSync alerts={restAlerts} />

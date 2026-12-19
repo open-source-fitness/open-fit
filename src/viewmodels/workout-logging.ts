@@ -1,3 +1,4 @@
+import type { LiveRestDevice } from '../services/rest-alerts';
 import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';
 import { useRestTimer } from './rest-timer';
@@ -62,8 +63,8 @@ function summarizeFailures(rows: readonly LoggingRow[]): FailedSets | null {
   return hasFailure ? { canRetry: false } : null;
 }
 
-export function useWorkoutLogging(service: WorkoutService) {
-  const rest = useRestTimer(service);
+export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice) {
+  const rest = useRestTimer(service, live);
   // Commands need the latest row immediately, before React renders another press.
   const current = useRef(new Map<string, LoggingRow>());
   const ending = useRef(new Set<string>());

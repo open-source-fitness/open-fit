@@ -1,3 +1,4 @@
+import type { LiveRestDevice } from '../services/rest-alerts';
 import { createContext, useCallback, useContext, useRef, useState, type SetStateAction, type PropsWithChildren } from 'react';
 import type { TemplateContent, TemplateSetInput, WorkoutTemplate } from '../models/workout';
 import type { TemplateDraft } from './template-editor';
@@ -19,8 +20,8 @@ interface WorkoutContextValue {
 
 const WorkoutContext = createContext<WorkoutContextValue | null>(null);
 
-export function WorkoutProvider({ service, children }: PropsWithChildren<{ service: WorkoutService }>) {
-  const logging = useWorkoutLogging(service);
+export function WorkoutProvider({ service, live, children }: PropsWithChildren<{ service: WorkoutService; live?: LiveRestDevice }>) {
+  const logging = useWorkoutLogging(service, live);
   const [draftRecords, setDraftRecords] = useState<Record<string, { content: TemplateDraft; context: TemplateSaveContext }>>({});
   const drafts = Object.fromEntries(Object.entries(draftRecords).map(([id, draft]) => [id, draft.content]));
   const draftItemNumber = useRef(0);
