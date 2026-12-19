@@ -61,5 +61,6 @@ export function useRestPreferences() {
 // Standalone workout providers can operate without device settings.
 export function useRestDuration() {
   const settings = useContext(RestContext);
-  return settings?.ready && settings.preferences.enabled ? settings.preferences.durationSeconds : null;
+  if (!settings?.ready) return undefined;
+  return settings.preferences.enabled ? settings.preferences.durationSeconds : null;
 }

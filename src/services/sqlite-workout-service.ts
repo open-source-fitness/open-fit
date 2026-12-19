@@ -1,3 +1,4 @@
+import { startRest, type RestTimer } from '../models/rest-timer';
 import {
   createSessionExercise, hasRecordedSets, resolveTemplateSets, validateTemplate, validateTemplateDetails,
   type ActiveWorkoutSession, type SessionSet, type SessionSetPerformance,
@@ -35,7 +36,7 @@ type SessionWithProgressRow = SessionRow & {
   current_snapshot: string | null;
 };
 
-type ActiveSessionRow = SessionWithProgressRow & { status: 'active'; ended_at: null };
+type ActiveSessionRow = SessionWithProgressRow & { status: 'active'; ended_at: null; active_rest: string | null };
 type FinalizedSessionRow = SessionWithProgressRow & { status: WorkoutSession['status']; ended_at: string };
 type SavedSessionRow = ActiveSessionRow | FinalizedSessionRow;
 
@@ -87,12 +88,12 @@ function readSessionSnapshot(row: SessionRow, content: string) {
 
 function findActiveSession(db: LocalSqliteConnection) {
   return db.getFirstAsync<ActiveSessionRow>(
-    `SELECT ${sessionColumns} FROM workout_sessions WHERE status = 'active'`);
+    `SELECT ${sessionColumns}, active_rest FROM workout_sessions WHERE status = 'active'`);
 }
 
 function findSession(db: LocalSqliteConnection, id: string) {
   return db.getFirstAsync<SavedSessionRow>(
-    `SELECT ${sessionColumns} FROM workout_sessions WHERE id = ?`, id);
+    `SELECT ${sessionColumns}, active_rest FROM workout_sessions WHERE id = ?`, id);
 }
 
 function readStartResult(row: SessionRow): ActiveWorkoutSession {
@@ -226,6 +227,7 @@ export function createSqliteWorkoutService(
   async function mutateSessionSet(
     { sessionId, sessionExerciseId, setNumber, operationId, expectedVersion }: SessionSetInput,
     actual: SessionSetPerformance,
+    restSeconds?: number | null,
   ): Promise<SessionSetMutationResult> {
     if (!sessionId.trim() || !sessionExerciseId.trim() || !operationId.trim()
         || !Number.isInteger(setNumber) || setNumber < 1
@@ -259,8 +261,18 @@ export function createSqliteWorkoutService(
           const sets = placement.sets.map(set => set === previous ? updatedSet : set);
           return { ...placement, sets };
         });
-        await db.runAsync('UPDATE workout_sessions SET current_snapshot = ? WHERE id = ?',
-          JSON.stringify({ ...snapshot, exercises }), sessionId);
+        // A process interruption must never leave the new set paired with the old countdown.
+        let rest: RestTimer | null = row.active_rest ? JSON.parse(row.active_rest) : null;
+        if (previous.actualReps === null && updatedSet.actualReps !== null) {
+          const hasRemaining = exercise?.sets.some(set => set !== previous && set.actualReps === null);
+          rest = restSeconds && hasRemaining
+            ? startRest({ sessionId, sessionExerciseId, setNumber, operationId }, restSeconds, clock().getTime())
+            : null;
+        } else if (actual.actualReps === null && rest?.sessionExerciseId === sessionExerciseId && rest.setNumber === setNumber) {
+          rest = null;
+        }
+        await db.runAsync('UPDATE workout_sessions SET current_snapshot = ?, active_rest = ? WHERE id = ?',
+          JSON.stringify({ ...snapshot, exercises }), rest ? JSON.stringify(rest) : null, sessionId);
         await db.runAsync(
           'INSERT INTO session_set_receipts (operation_id, session_id, session_exercise_id, set_snapshot) VALUES (?, ?, ?, ?)',
           operationId, sessionId, sessionExerciseId, JSON.stringify(updatedSet));
@@ -521,13 +533,26 @@ export function createSqliteWorkoutService(
         return { ok: false, code: 'storage-failure' };
       }
     },
-    async saveSessionSet(input) {
+    getRest() {
+      return database.read(async db => {
+        const active = await findActiveSession(db);
+        return active?.active_rest ? JSON.parse(active.active_rest) as RestTimer : null;
+      });
+    },
+    updateRest(id, rest) {
+      return database.write(async db => {
+        await db.runAsync(`UPDATE workout_sessions SET active_rest = ?
+          WHERE status = 'active' AND json_extract(active_rest, '$.id') = ?`,
+          rest ? JSON.stringify(rest) : null, id);
+      });
+    },
+    async saveSessionSet(input, restSeconds) {
       const { actualWeight, actualReps } = input;
       if (!Number.isFinite(actualWeight) || actualWeight < 0 || !Number.isInteger(actualReps) || actualReps < 0) {
         return { ok: false, code: 'invalid-input' };
       }
       // Match the JSON representation on the first response and on retry.
-      return mutateSessionSet(input, { actualWeight: actualWeight + 0, actualReps: actualReps + 0 });
+      return mutateSessionSet(input, { actualWeight: actualWeight + 0, actualReps: actualReps + 0 }, restSeconds);
     },
     clearSessionSet(input) {
       return mutateSessionSet(input, { actualWeight: null, actualReps: null });
@@ -548,7 +573,7 @@ export function createSqliteWorkoutService(
           }
 
           const endedAt = clock().toISOString();
-          await db.runAsync('UPDATE workout_sessions SET status = ?, ended_at = ? WHERE id = ?', outcome, endedAt, sessionId);
+          await db.runAsync('UPDATE workout_sessions SET status = ?, ended_at = ?, active_rest = NULL WHERE id = ?', outcome, endedAt, sessionId);
           return { ok: true, session: readFinalizedSession({ ...row, status: outcome, ended_at: endedAt }) };
         });
       } catch {

@@ -173,6 +173,8 @@ export function createSampleWorkoutService(): WorkoutService {
       return { ok: true, session: null };
     },
     async discardSession() { return { ok: false, code: 'session-not-found' }; },
+    async getRest() { return null; },
+    async updateRest() {},
     async saveSessionSet() {
       return { ok: false, code: 'session-not-found' };
     },

@@ -18,6 +18,13 @@ type SetSlide = {
   outgoing: Pick<ComponentProps<typeof WorkoutSetRow>, 'set' | 'exerciseSetCount' | 'row'>;
 };
 
+function RestRecoveryWarning() {
+  const { logging } = useWorkouts();
+  return logging.rest.recoveryError
+    ? <FormError message="Rest timer changes may not survive a restart. You can keep logging." />
+    : null;
+}
+
 function WorkoutUnavailable() {
   const router = useRouter();
   return <Card>
@@ -74,6 +81,7 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
       headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
     }} />
     <Copy kind="title">{session.title}</Copy>
+    <RestRecoveryWarning />
     {focused && <CompactRest session={session} expand={openExercise} disabled={endingOrFinished || retryingCompletion} />}
     <ExerciseTrace>
       {session.exercises.map((exercise, index) => {
@@ -123,7 +131,9 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
   const { sets } = exercise;
   const rows = sets.map(set => logging.setRow(session.id, exercise, set));
   const [{ position, slide }, setSelection] = useState<{ position: number; slide: SetSlide | null }>(() => {
-    const unrecorded = rows.findIndex(row => !row.checked);
+    const { expired } = logging.rest;
+    const unrecorded = expired?.sessionId === session.id && expired.sessionExerciseId === exercise.id
+      ? nextUnchecked(expired.setNumber) : rows.findIndex(row => !row.checked);
     return { position: unrecorded >= 0 ? unrecorded : Math.max(0, sets.length - 1), slide: null };
   });
   const active = logging.rest.active;
@@ -193,6 +203,7 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
       title: exercise.name,
       headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
     }} />
+    <RestRecoveryWarning />
     {rest && focused && collapsedId !== rest.id && upcoming >= 0
       ? <RestCountdown rest={rest} upcoming={sets[upcoming]} collapse={() => setCollapsedId(rest.id)} />
       : current && row ? <>

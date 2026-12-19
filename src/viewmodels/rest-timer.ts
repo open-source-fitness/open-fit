@@ -1,17 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import type { SessionSetInput } from '../services/workout-service';
+import { startRest, type RestTimer } from '../models/rest-timer';
+import type { SessionSetInput, WorkoutService } from '../services/workout-service';
 import { maxRestSeconds, restStepSeconds } from '../services/rest-preference-store';
 import { useRestDuration } from './rest-preferences';
-
-export interface RestTimer {
-  id: string;
-  sessionId: string;
-  sessionExerciseId: string;
-  setNumber: number;
-  durationSeconds: number;
-  deadline: number;
-}
 
 export type RestAction = 'shorten' | 'extend' | 'skip';
 
@@ -27,10 +19,62 @@ export function applyRestAction(rest: RestTimer, action: RestAction, now: number
   return { ...rest, deadline, durationSeconds };
 }
 
-export function useRestTimer() {
+export function useRestTimer(service: WorkoutService) {
   const duration = useRestDuration();
   const latestDuration = useRef(duration);
   const [active, setActive] = useState<RestTimer | null>(null);
+
+  // Preserve a navigation hint only in memory when a rest expires off-screen.
+  const [expired, setExpired] = useState<RestTimer | null>(null);
+  const restored = useRef(false);
+  const previous = useRef<RestTimer | null>(null);
+  const [recoveryError, setRecoveryError] = useState(false);
+  const revision = useRef(0);
+
+  const persist = useCallback(async (id: string, value: RestTimer | null) => {
+    // Retry one interrupted write, but never replay it over a newer adjustment.
+    const write = ++revision.current;
+    try {
+      await service.updateRest(id, value);
+    } catch {
+      if (write !== revision.current) return;
+      try {
+        await service.updateRest(id, value);
+      } catch {
+        if (write === revision.current) setRecoveryError(true);
+        return;
+      }
+    }
+    if (write === revision.current) setRecoveryError(false);
+  }, [service]);
+
+  useEffect(() => {
+    if (duration === undefined || restored.current) return;
+    let mounted = true;
+    void service.getRest().then(saved => {
+      if (!mounted || restored.current) return;
+      restored.current = true;
+      if (!saved) return;
+      if (!duration || saved.deadline <= Date.now()) {
+        if (duration) setExpired(saved);
+        void persist(saved.id, null);
+        return;
+      }
+      previous.current = saved;
+      setActive(saved);
+    }).catch(() => {
+      if (mounted && !restored.current) setRecoveryError(true);
+    });
+    return () => { mounted = false; };
+  }, [duration, service, persist]);
+
+  useEffect(() => {
+    const prior = previous.current;
+    previous.current = active;
+    if (prior === active) return;
+    if (active) void persist(active.id, active);
+    else if (prior) void persist(prior.id, null);
+  }, [active, persist]);
 
   useLayoutEffect(() => {
     latestDuration.current = duration;
@@ -39,8 +83,11 @@ export function useRestTimer() {
 
   useEffect(() => {
     if (!active) return;
+    const timer = active;
     function expire() {
-      setActive(current => current === active ? null : current);
+      if (previous.current !== timer) return;
+      setExpired(timer);
+      setActive(null);
     }
     const timeout = setTimeout(expire, Math.max(0, active.deadline - Date.now()));
     const subscription = AppState.addEventListener('change', state => {
@@ -53,16 +100,15 @@ export function useRestTimer() {
   }, [active]);
 
   function recorded(input: SessionSetInput, hasRemaining: boolean) {
+    restored.current = true;
+    setExpired(null);
     const durationSeconds = latestDuration.current;
     if (!durationSeconds || !hasRemaining) {
       setActive(null);
       return;
     }
-    const { sessionId, sessionExerciseId, setNumber, operationId } = input;
-    const deadline = Date.now() + durationSeconds * 1000;
-    setActive(current => current?.id === operationId ? current : {
-      id: operationId, sessionId, sessionExerciseId, setNumber, durationSeconds, deadline,
-    });
+    const rest = startRest(input, durationSeconds, Date.now());
+    setActive(current => current?.id === rest.id ? current : rest);
   }
 
   function cleared(input: SessionSetInput) {
@@ -77,10 +123,12 @@ export function useRestTimer() {
   }
 
   function endSession(sessionId: string) {
+    restored.current = true;
+    setExpired(null);
     setActive(current => current?.sessionId === sessionId ? null : current);
   }
 
-  return { active, recorded, cleared, control, endSession };
+  return { active, expired, recorded, cleared, control, endSession, duration, recoveryError };
 }
 
 export function useRemainingSeconds(deadline: number) {
