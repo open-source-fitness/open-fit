@@ -67,6 +67,7 @@ export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice
   const rest = useRestTimer(service, live, clock);
   // Commands need the latest row immediately, before React renders another press.
   const current = useRef(new Map<string, LoggingRow>());
+  const latestRecording = useRef<string | null>(null);
   const ending = useRef(new Set<string>());
   const [endingWorkout, setEndingWorkout] = useState(false);
   const [rows, setRows] = useState<ReadonlyMap<string, LoggingRow>>(current.current);
@@ -172,10 +173,10 @@ export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice
     try {
       const result = saving ? await service.saveSessionSet(input, rest.duration) : await service.clearSessionSet(input);
       if (result.ok) {
+        // A retry may wait for a refreshed set while another recording replaces its timer.
+        if (recording) latestRecording.current = result.committedRest?.id ?? input.operationId;
         const saved = attempt === 'retry' ? await refreshRetriedSet(input, result.set) : result.set;
-        // Reconcile against the committed countdown, including retries after a lost receipt.
-        const committedRest = recording ? await service.getRest() : undefined;
-        return { saved, committedRest };
+        return { saved, committedRest: recording ? result.committedRest : undefined };
       }
       if (result.code === 'stale-set') {
         const failure: FailedWrite = {
@@ -220,7 +221,7 @@ export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice
       if (result.failure || next.saved.version !== input.expectedVersion + 1) return;
       if (next.saved.actualReps === null) {
         rest.cleared(input);
-      } else if (result.committedRest !== undefined) {
+      } else if (result.committedRest !== undefined && latestRecording.current === input.operationId) {
         rest.recorded(input, result.committedRest);
       }
     });

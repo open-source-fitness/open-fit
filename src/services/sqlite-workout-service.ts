@@ -86,6 +86,10 @@ function readSessionSnapshot(row: SessionRow, content: string) {
   return { ...parseSnapshot(content), id: row.id, startedAt: row.started_at };
 }
 
+function readRest(row: ActiveSessionRow | null): RestTimer | null {
+  return row?.active_rest ? JSON.parse(row.active_rest) as RestTimer : null;
+}
+
 function findActiveSession(db: LocalSqliteConnection) {
   return db.getFirstAsync<ActiveSessionRow>(
     `SELECT ${sessionColumns}, active_rest FROM workout_sessions WHERE status = 'active'`);
@@ -242,7 +246,11 @@ export function createSqliteWorkoutService(
           'SELECT session_id, session_exercise_id, set_snapshot FROM session_set_receipts WHERE operation_id = ?',
           operationId);
         if (receipt) {
-          return replaySetMutation(receipt, { sessionId, sessionExerciseId, setNumber, expectedVersion }, actual);
+          const result = replaySetMutation(receipt, { sessionId, sessionExerciseId, setNumber, expectedVersion }, actual);
+          if (!result.ok || restSeconds === undefined) return result;
+          // An old receipt must never restart a replaced or dismissed countdown.
+          const session = await findSession(db, sessionId);
+          return { ...result, committedRest: session?.status === 'active' ? readRest(session) : null };
         }
 
         const row = await findSession(db, sessionId);
@@ -262,7 +270,7 @@ export function createSqliteWorkoutService(
           return { ...placement, sets };
         });
         // A process interruption must never leave the new set paired with the old countdown.
-        let rest: RestTimer | null = row.active_rest ? JSON.parse(row.active_rest) : null;
+        let rest = readRest(row);
         if (previous.actualReps === null && updatedSet.actualReps !== null) {
           const hasRemaining = exercise?.sets.some(set => set !== previous && set.actualReps === null);
           rest = restSeconds && hasRemaining
@@ -276,7 +284,7 @@ export function createSqliteWorkoutService(
         await db.runAsync(
           'INSERT INTO session_set_receipts (operation_id, session_id, session_exercise_id, set_snapshot) VALUES (?, ?, ?, ?)',
           operationId, sessionId, sessionExerciseId, JSON.stringify(updatedSet));
-        return { ok: true, set: updatedSet };
+        return { ok: true, set: updatedSet, committedRest: restSeconds === undefined ? undefined : rest };
       });
     } catch {
       return { ok: false, code: 'storage-failure' };
@@ -536,7 +544,7 @@ export function createSqliteWorkoutService(
     getRest() {
       return database.read(async db => {
         const active = await findActiveSession(db);
-        return active?.active_rest ? JSON.parse(active.active_rest) as RestTimer : null;
+        return readRest(active);
       });
     },
     updateRest(id, rest) {

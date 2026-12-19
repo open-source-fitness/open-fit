@@ -6,7 +6,7 @@ import {
 import { createLiveActivity, type LiveActivityEnvironment } from 'expo-widgets';
 import type { LiveRest } from '../services/rest-alerts';
 
-function RestActivity(rest: LiveRest & { interactive: boolean }, environment: LiveActivityEnvironment) {
+function RestActivity(rest: LiveRest & { interactive: boolean; stepSeconds: number }, environment: LiveActivityEnvironment) {
   'widget';
   // The circular progress view includes its own countdown while the app is suspended.
   const interval = {
@@ -38,9 +38,9 @@ function RestActivity(rest: LiveRest & { interactive: boolean }, environment: Li
   const controls = stale || !rest.interactive ? null : (
     <HStack spacing={12} modifiers={[buttonStyle('bordered')]}>
       <Button label="−" target={`shorten:${rest.id}`}
-        modifiers={[tint('#E53935'), accessibilityLabel('Subtract 15 seconds')]} />
+        modifiers={[tint('#E53935'), accessibilityLabel(`Subtract ${rest.stepSeconds} seconds`)]} />
       <Button label="+" target={`extend:${rest.id}`}
-        modifiers={[tint('#299C50'), accessibilityLabel('Add 15 seconds')]} />
+        modifiers={[tint('#299C50'), accessibilityLabel(`Add ${rest.stepSeconds} seconds`)]} />
       <Spacer />
       <Button label="Skip rest" target={`skip:${rest.id}`} />
     </HStack>

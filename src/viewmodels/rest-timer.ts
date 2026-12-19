@@ -1,12 +1,10 @@
 import type { LiveRestDevice } from '../services/rest-alerts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import type { RestTimer } from '../models/rest-timer';
+import type { RestAction, RestTimer } from '../models/rest-timer';
 import type { SessionSetInput, WorkoutService } from '../services/workout-service';
 import { maxRestSeconds, restStepSeconds } from '../services/rest-preference-store';
 import { useRestDuration } from './rest-preferences';
-
-export type RestAction = 'shorten' | 'extend' | 'skip';
 
 function withDeadline(rest: RestTimer, deadline: number): RestTimer {
   // Keep the start instant fixed so the ring reflects the adjusted interval.
@@ -65,7 +63,7 @@ export function useRestTimer(service: WorkoutService, live?: LiveRestDevice, clo
       if (!mounted || restored.current) return;
       restored.current = true;
       setRecoveryComplete(true);
-      const actions = live?.takeActions?.() ?? [];
+      const actions = live?.takeActions?.(saved?.id) ?? [];
       if (!saved) return;
       const original = saved;
       const deadline = live?.pendingDeadline?.(saved.id);
@@ -76,7 +74,9 @@ export function useRestTimer(service: WorkoutService, live?: LiveRestDevice, clo
       }
       if (!duration || !saved || saved.deadline <= clock()) {
         if (duration && saved) setExpired(saved);
-        else setCancelOnLaunch(original.id);
+        // Android reschedules its own alarm. Buffered iOS taps can leave the old alert pending.
+        const staleAlert = deadline == null && original.deadline > clock();
+        if (!duration || !saved || staleAlert) setCancelOnLaunch(original.id);
         void persist(original.id, null);
         return;
       }
@@ -157,7 +157,8 @@ export function useRestTimer(service: WorkoutService, live?: LiveRestDevice, clo
     const deadline = live?.pendingDeadline?.(id);
     setActive(current => {
       if (current?.id !== id) return current;
-      if (deadline == null) return applyRestAction(current, action, now);
+      // Leave an overdue timer for normal expiry and its completion feedback.
+      if (deadline == null) return now >= current.deadline ? current : applyRestAction(current, action, now);
       return deadline > now ? withDeadline(current, deadline) : null;
     });
   }, [live, clock]);

@@ -1,5 +1,5 @@
 import { requireOptionalNativeModule, NativeModule } from 'expo';
-import type { RestAction } from '../viewmodels/rest-timer';
+import type { RestAction } from '../models/rest-timer';
 import type { LiveRestDevice } from './rest-alerts';
 import { maxRestSeconds, restStepSeconds } from './rest-preference-store';
 

@@ -3,10 +3,9 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { createAudioPlayer } from 'expo-audio';
 import { notificationAsync, NotificationFeedbackType } from 'expo-haptics';
-import type { RestTimer } from '../models/rest-timer';
+import type { RestAction, RestTimer } from '../models/rest-timer';
 import type { RestPreferences } from './rest-preference-store';
 import { liveRestDevice } from './live-rest';
-import type { RestAction } from '../viewmodels/rest-timer';
 
 export interface LiveRest extends RestTimer {
   exerciseName: string;
@@ -22,10 +21,10 @@ export interface LiveRest extends RestTimer {
 
 export interface LiveRestDevice {
   /** Button taps received before the JavaScript listener was ready. */
-  takeActions?(): Array<{ id: string; action: RestAction; timestamp: number }>;
+  takeActions?(restId?: string): Array<{ id: string; action: RestAction; timestamp: number }>;
   /** Absolute end time from lock screen controls, zero for Skip, null when unchanged. */
   pendingDeadline?(id: string): number | null;
-  publish(rest: LiveRest | null): Promise<void>;
+  publish(rest: LiveRest | null, clock?: () => number): Promise<void>;
   onAction(listener: (id: string, action: RestAction) => void): () => void;
 }
 

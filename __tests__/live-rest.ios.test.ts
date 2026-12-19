@@ -36,13 +36,13 @@ test('iOS sends exercise progress with a stale date, adjusts in place and dismis
   const action = jest.fn();
   const unsubscribe = liveRestDevice.onAction(action);
   await liveRestDevice.publish(rest);
-  expect(mockFactory.start).toHaveBeenCalledWith({ ...rest, interactive: true }, undefined, new Date(rest.deadline));
+  expect(mockFactory.start).toHaveBeenCalledWith({ ...rest, interactive: true, stepSeconds: 15 }, undefined, new Date(rest.deadline));
   mockFactory.getInstances.mockReturnValue([mockActivity]);
   mockEvent({ source: 'ios-instance', target: 'extend:save-1' });
   expect(action).toHaveBeenCalledWith(rest.id, 'extend');
   const extended = { ...rest, deadline: rest.deadline + 15000, durationSeconds: 60 };
   await liveRestDevice.publish(extended);
-  expect(mockActivity.update).toHaveBeenCalledWith({ ...extended, interactive: true }, new Date(extended.deadline));
+  expect(mockActivity.update).toHaveBeenCalledWith({ ...extended, interactive: true, stepSeconds: 15 }, new Date(extended.deadline));
   mockEvent({ source: 'stale-instance', target: 'skip:save-1' });
   mockEvent({ source: 'ios-instance', target: 'skip:save-0' });
   expect(action).toHaveBeenCalledTimes(1);
@@ -60,10 +60,40 @@ test('iOS 16 activities remain read-only and expired controls cannot change rest
   const version = jest.spyOn(Platform, 'Version', 'get').mockReturnValue('16.4');
   try {
     await liveRestDevice.publish(rest);
-    expect(mockActivity.update).toHaveBeenCalledWith({ ...rest, interactive: false }, new Date(rest.deadline));
+    expect(mockActivity.update).toHaveBeenCalledWith({ ...rest, interactive: false, stepSeconds: 15 }, new Date(rest.deadline));
     await liveRestDevice.publish({ ...rest, deadline: Date.now() - 1 });
     expect(mockActivity.end).toHaveBeenCalledWith('immediate');
   } finally {
     version.mockRestore();
   }
+});
+
+test('iOS accepts controls during an update and after a rejected update', async () => {
+  const { liveRestDevice } = jest.requireActual<typeof import('../src/services/live-rest.ios')>('../src/services/live-rest.ios');
+  const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
+  jest.spyOn(Platform, 'Version', 'get').mockReturnValue('17.0');
+  mockFactory.getInstances.mockReturnValue([mockActivity]);
+  const action = jest.fn();
+  const unsubscribe = liveRestDevice.onAction(action);
+  await liveRestDevice.publish(rest);
+  mockActivity.update.mockImplementationOnce(async () => {
+    mockEvent({ source: 'ios-instance', target: 'extend:save-1' });
+    throw new Error('update failed');
+  });
+  await expect(liveRestDevice.publish(rest)).rejects.toThrow('update failed');
+  mockEvent({ source: 'ios-instance', target: 'skip:save-1' });
+  expect(action.mock.calls).toEqual([[rest.id, 'extend'], [rest.id, 'skip']]);
+  unsubscribe();
+});
+
+test('iOS accepts taps for the recovered activity before the first refresh', async () => {
+  const { liveRestDevice } = jest.requireActual<typeof import('../src/services/live-rest.ios')>('../src/services/live-rest.ios');
+  mockFactory.getInstances.mockReturnValue([mockActivity]);
+  const action = jest.fn();
+  const unsubscribe = liveRestDevice.onAction(action);
+  liveRestDevice.takeActions?.('restored');
+  mockEvent({ source: 'ios-instance', target: 'extend:save-1' });
+  mockEvent({ source: 'ios-instance', target: 'shorten:restored' });
+  expect(action.mock.calls).toEqual([['restored', 'shorten']]);
+  unsubscribe();
 });
