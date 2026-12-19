@@ -715,7 +715,7 @@ test('a zero-rep attempt starts rest and expiry wraps to the earliest unchecked 
   }
 });
 
-test('retry starts one rest, correction preserves its deadline and clearing the triggering set cancels it', async () => {
+test('retry after a lost confirmation recovers one rest, correction preserves its deadline and clearing the triggering set cancels it', async () => {
   let loseResponse = false;
   const storage = service(() => {
     const lose = loseResponse;
@@ -730,15 +730,15 @@ test('retry starts one rest, correction preserves its deadline and clearing the 
     expect(screen.queryByRole('timer')).toBeNull();
     await act(async () => jest.advanceTimersByTime(10000));
     await fireEvent.press(screen.getByRole('button', { name: 'Retry set 1' }));
-    expect(screen.getByText('00:45')).toBeVisible();
+    expect(screen.getByText('00:35')).toBeVisible();
     await act(async () => jest.advanceTimersByTime(5000));
     await fireEvent.press(screen.getByRole('button', { name: 'Collapse rest timer' }));
     const reps = screen.getByLabelText('Set 1 actual reps');
     await fireEvent.changeText(reps, '6');
     await fireEvent(reps, 'blur');
-    expect(screen.getByText('00:40')).toBeVisible();
+    expect(screen.getByText('00:30')).toBeVisible();
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 1' }));
-    expect(screen.queryByText('00:40')).toBeNull();
+    expect(screen.queryByText('00:30')).toBeNull();
     expect(screen.getByRole('checkbox', { name: 'Record set 1', checked: false })).toBeVisible();
   } finally {
     jest.useRealTimers();
@@ -1060,7 +1060,7 @@ test('device countdown carries the next target and accepts actions only for the 
     async publish(rest) { visible = rest; },
     onAction(listener) { control = listener; return () => {}; },
   } });
-  expect(visible).toBeUndefined();
+  expect(visible).toBeNull();
   jest.useFakeTimers();
   try {
     await recordSet(1);
@@ -1123,4 +1123,119 @@ test('Android prompts once on the first rest even when fresh permission status i
   expect(notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
   await pressControl(/^Settings, tab/);
   expect(screen.getByRole('button', { name: 'Open notification settings' })).toBeVisible();
+});
+
+test('a slow confirmation leaves the SQLite deadline unchanged for the screen and alert', async () => {
+  const storage = service();
+  const save = storage.saveSessionSet;
+  jest.spyOn(storage, 'saveSessionSet').mockImplementation(async (...args) => {
+    const result = await save(...args);
+    jest.setSystemTime(Date.now() + 9000);
+    return result;
+  });
+  const { device, scheduled } = recordingAlerts();
+  await loggingRoute(storage, true, device);
+  jest.useFakeTimers();
+  try {
+    const deadline = Date.now() + 45000;
+    await recordSet(1);
+    expect([...scheduled.values()]).toEqual([deadline]);
+    expect(screen.getByText('00:36')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a failed alert schedule and interrupted cancellation still publish and dismiss the device countdown', async () => {
+  const { device, scheduled } = recordingAlerts();
+  let visible: LiveRest | null | undefined;
+  let failCancel = true;
+  await loggingRoute(service(), true, {
+    ...device,
+    async schedule(rest, preferences) {
+      await device.schedule(rest, preferences);
+      throw new Error('Schedule response lost');
+    },
+    async cancel(id) {
+      if (failCancel) {
+        failCancel = false;
+        throw new Error('Device busy');
+      }
+      await device.cancel(id);
+    },
+    live: { async publish(rest) { visible = rest; }, onAction: () => () => {} },
+  });
+  await recordSet(1);
+  expect(visible).toMatchObject({ nextSetNumber: 2 });
+  await pressControl('Skip rest');
+  expect(visible).toBeNull();
+  expect(scheduled.size).toBe(0);
+});
+
+test('clearing another set refreshes the wrapped live target without changing rest', async () => {
+  const { device, scheduled } = recordingAlerts();
+  let visible: LiveRest | null | undefined;
+  await loggingRoute(service(), true, {
+    ...device, live: { async publish(rest) { visible = rest; }, onAction: () => () => {} },
+  });
+  await recordSet(1);
+  await pressControl('Skip rest');
+  await nextSet();
+  await recordSet(3);
+  const [[id, deadline]] = scheduled;
+  expect(visible).toMatchObject({ id, deadline, nextSetNumber: 2 });
+  await pressControl('Collapse rest timer');
+  await goToExerciseSet(1);
+  await recordSet(1);
+  expect(visible).toMatchObject({ id, deadline, nextSetNumber: 1 });
+  await pressControl(/^Bench press, rest/);
+  expect(screen.getByText('Up next · Set 1')).toBeVisible();
+});
+
+test('a cold lock-screen action is reconciled at tap time before deciding whether rest expired', async () => {
+  const { device, scheduled } = recordingAlerts();
+  await loggingRoute(service(), true, device);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    const [id] = scheduled.keys();
+    let visible: LiveRest | null | undefined;
+    const alerts: RestAlerts = { ...device, live: {
+      async publish(value) { visible = value; },
+      onAction: () => () => {},
+      takeActions: () => [
+        { id: 'old', action: 'skip', timestamp: Date.now() - 22000 },
+        { id, action: 'extend', timestamp: Date.now() - 20000 },
+      ],
+    } };
+    await reopenLogging(50, alerts);
+    expect(visible).toMatchObject({ id, deadline: Date.now() + 10000 });
+    await pressControl('Bench press, rest 00:10');
+    expect(screen.getByText('Up next · Set 2')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('granting Android notification access during rest makes its ongoing countdown visible', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const { device } = recordingAlerts();
+  let granted = false;
+  let grant!: () => void;
+  let visible: LiveRest | null = null;
+  const permission = new Promise<boolean>(resolve => {
+    grant = () => { granted = true; resolve(true); };
+  });
+  await loggingRoute(service(), true, {
+    ...device,
+    requestPermission: () => permission,
+    live: {
+      async publish(value) { if (granted) visible = value; },
+      onAction: () => () => {},
+    },
+  });
+  await recordSet(1);
+  expect(visible).toBeNull();
+  await act(async () => grant());
+  expect(visible).toMatchObject({ nextSetNumber: 2, exerciseName: 'Bench press' });
 });
