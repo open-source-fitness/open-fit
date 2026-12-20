@@ -1,0 +1,9 @@
+Ok, go ahead and re-request review on those PRs
+
+---
+
+Check for review results
+
+---
+
+Address the P2 findings. Then re-request review, and check on them periodically. If there are new findings, repeat the same process until there are no findings
