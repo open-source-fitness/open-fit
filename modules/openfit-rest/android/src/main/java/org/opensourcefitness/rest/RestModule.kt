@@ -119,6 +119,7 @@ private object Countdown {
     val stepSeconds = rest.getLong("stepMs") / 1000
     val notification = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+      .setContentIntent(openExercise(context, rest))
       .setContentTitle(rest.getString("exerciseName"))
       .setContentText(rest.getString("target"))
       .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
@@ -160,6 +161,17 @@ private object Countdown {
       // Permission can change while the notification is being built.
       manager.cancel(DISPLAY)
     }
+  }
+
+  private fun openExercise(context: Context, rest: JSONObject): PendingIntent {
+    val destination = Uri.Builder().scheme("librelift").authority("templates").appendPath("active-exercise")
+      .appendQueryParameter("sessionId", rest.getString("sessionId"))
+      .appendQueryParameter("exerciseId", rest.getString("sessionExerciseId"))
+      .appendQueryParameter("afterSet", rest.getInt("setNumber").toString())
+      .build()
+    val intent = Intent(Intent.ACTION_VIEW, destination).setPackage(context.packageName)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
   }
 
   private fun command(context: Context, id: String, action: String): PendingIntent {
