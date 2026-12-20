@@ -1,0 +1,3 @@
+Fix the following in the application: everywhere there are exercise images should use the swipe + dot indicator UI that is used in the workout session UI. This supersedes the "Next Image", "Previous Image" buttons.
+
+When a set has null weight or rep values in a template draft, the error message should say the exact exercise, rather then "Exercise 1 Set 1"
