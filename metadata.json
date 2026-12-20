@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01MA8ZWX2MJYFG6G9PEBK2SZ9J",
+  "strategy": "manual-commit",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "__tests__/live-rest-expo-go.test.ts",
+    "__tests__/live-rest.ios.test.ts",
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "src/services/ios-live-activity.ts",
+    "src/services/live-rest.ios.ts",
+    "src/services/rest-alerts.ts",
+    "src/viewmodels/rest-alerts.ts",
+    "src/views/active-workout.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 3682,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 429832,
+    "output_tokens": 515,
+    "api_call_count": 2
+  },
+  "redaction": {
+    "replacements": 12,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 14,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
