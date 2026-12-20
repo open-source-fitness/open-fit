@@ -1,22 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, usePathname } from 'expo-router';
 import { AppState, Platform } from 'react-native';
-import { notificationId, type RestAlerts } from '../services/rest-alerts';
+import { notificationId, type RestAlerts, type RestDestination } from '../services/rest-alerts';
 import { useRestPreferences } from './rest-preferences';
 import { nextUncheckedIndex } from '../models/rest-timer';
 import { useWorkouts } from './workout-provider';
 
 function useNotificationNavigation(alerts: RestAlerts) {
-  const { service, logging: { rest: { active, expired } } } = useWorkouts();
+  const { service, logging: { rest: { active, expired, recoveryComplete } } } = useWorkouts();
   const router = useRouter();
   const path = usePathname();
-  const [opened, setOpened] = useState<string | null>(null);
-  useEffect(() => alerts.onOpen(setOpened), [alerts]);
+  const [opened, setOpened] = useState<{ id: string; destination?: RestDestination } | null>(null);
+  useEffect(() => alerts.onOpen((id, destination) => setOpened({ id, destination })), [alerts]);
 
   // Cold launches may deliver the response before SQLite and the initial redirect finish.
   useEffect(() => {
-    if (!opened || !expired || path === '/') return;
-    if (opened !== expired.id || active) {
+    if (!opened || !recoveryComplete || path === '/') return;
+    if (active?.id === opened.id) return;
+    // A delivered alert can outlive both the expired countdown and the process.
+    const target = expired ?? opened.destination;
+    if (!target || (expired && opened.id !== expired.id) || active) {
       setOpened(null);
       return;
     }
@@ -25,14 +28,14 @@ function useNotificationNavigation(alerts: RestAlerts) {
       if (!current) return;
       setOpened(null);
       const session = result.ok && result.session;
-      if (!session || session.id !== expired.sessionId) return;
-      const exercise = session.exercises.find(item => item.id === expired.sessionExerciseId);
+      if (!session || session.id !== target.sessionId) return;
+      const exercise = session.exercises.find(item => item.id === target.sessionExerciseId);
       if (!exercise?.sets.some(set => set.actualReps === null)) return;
-      if (!exercise.sets.some(set => set.setNumber === expired.setNumber && set.actualReps !== null)) return;
-      router.navigate({ pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId: exercise.id } });
+      if (!exercise.sets.some(set => set.setNumber === target.setNumber && set.actualReps !== null)) return;
+      router.navigate({ pathname: '/templates/active-exercise', params: { sessionId: session.id, exerciseId: exercise.id, afterSet: String(target.setNumber) } });
     }).catch(() => { if (current) setOpened(null); });
     return () => { current = false; };
-  }, [active, expired, opened, path, router, service]);
+  }, [active, expired, opened, path, recoveryComplete, router, service]);
 }
 
 function useLiveCountdown(alerts: RestAlerts, androidGranted: boolean) {

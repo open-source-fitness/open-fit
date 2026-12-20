@@ -25,13 +25,15 @@ export interface LiveRestDevice {
   onAction(listener: (id: string, action: RestAction) => void): () => void;
 }
 
+export type RestDestination = Pick<RestTimer, 'sessionId' | 'sessionExerciseId' | 'setNumber'>;
+
 export interface RestAlerts {
   live?: LiveRestDevice;
   requestPermission(preferences: RestPreferences): Promise<boolean>;
   schedule(rest: RestTimer, preferences: RestPreferences): Promise<void>;
   cancel(id: string): Promise<void>;
   feedback(preferences: RestPreferences): void;
-  onOpen(listener: (id: string) => void): () => void;
+  onOpen(listener: (id: string, destination?: RestDestination) => void): () => void;
 }
 
 export const notificationId = (id: string) => 'rest-' + id;
@@ -67,7 +69,11 @@ export const nativeAlerts: RestAlerts = {
     await Notifications.scheduleNotificationAsync({
       identifier: notificationId(rest.id),
       content: {
-        title: 'Rest complete', body: 'Your next set is ready.', data: { restId: rest.id },
+        title: 'Rest complete', body: 'Your next set is ready.',
+        data: {
+          restId: rest.id, sessionId: rest.sessionId,
+          sessionExerciseId: rest.sessionExerciseId, setNumber: rest.setNumber,
+        },
         sound: preferences.sound, vibrate: preferences.haptics ? [0, 150] : [],
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: rest.deadline, channelId: channel(preferences) },
@@ -90,10 +96,15 @@ export const nativeAlerts: RestAlerts = {
       shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false,
     }) });
     function handle(response: Notifications.NotificationResponse | null) {
-      const id = response?.notification.request.content.data?.restId;
+      const data = response?.notification.request.content.data;
+      if (!data) return;
+      const { restId: id, sessionId, sessionExerciseId, setNumber } = data;
       if (typeof id !== 'string') return;
       Notifications.clearLastNotificationResponse();
-      listener(id);
+      const destination = typeof sessionId === 'string' && typeof sessionExerciseId === 'string'
+        && typeof setNumber === 'number' && Number.isInteger(setNumber) && setNumber > 0
+        ? { sessionId, sessionExerciseId, setNumber } : undefined;
+      listener(id, destination);
     }
     const sub = Notifications.addNotificationResponseReceivedListener(handle);
     handle(Notifications.getLastNotificationResponse());

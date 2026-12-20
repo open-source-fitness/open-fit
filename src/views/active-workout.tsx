@@ -129,12 +129,14 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
   const router = useRouter();
   const focused = useIsFocused();
   const { logging } = useWorkouts();
+  const { afterSet } = useLocalSearchParams<{ afterSet?: string }>();
   const { sets } = exercise;
   const rows = sets.map(set => logging.setRow(session.id, exercise.id, set));
   const [{ position, slide }, setSelection] = useState<{ position: number; slide: SetSlide | null }>(() => {
     const { expired } = logging.rest;
-    const unrecorded = expired?.sessionId === session.id && expired.sessionExerciseId === exercise.id
-      ? nextUnchecked(expired.setNumber) : rows.findIndex(row => !row.checked);
+    const previousSet = expired?.sessionId === session.id && expired.sessionExerciseId === exercise.id
+      ? expired.setNumber : Number(afterSet);
+    const unrecorded = Number.isInteger(previousSet) ? nextUnchecked(previousSet) : rows.findIndex(row => !row.checked);
     return { position: unrecorded >= 0 ? unrecorded : Math.max(0, sets.length - 1), slide: null };
   });
   const active = logging.rest.active;
