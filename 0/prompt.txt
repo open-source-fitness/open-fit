@@ -1,0 +1,13 @@
+Can you help me get an iOS build of the app made?
+
+---
+
+Ok, developer mode is on
+
+---
+
+What is the process for making an Android build and installing it?
+
+---
+
+What if I want to share the APK with someone else who is not physically present, is there a way that I can give them the APK file when they install it?
