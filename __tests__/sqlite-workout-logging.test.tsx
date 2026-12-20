@@ -2,7 +2,7 @@
 
 import { randomUUID as mockRandomUUID } from 'node:crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AccessibilityInfo, Alert, Animated, Platform } from 'react-native';
+import { AccessibilityInfo, Alert, Animated, AppState, DeviceEventEmitter, Platform } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
 import type { RestAlerts, LiveRest, LiveRestDevice } from '../src/services/rest-alerts';
@@ -1111,6 +1111,32 @@ test('device countdown carries the next target and accepts actions only for the 
     expect(scheduled.size).toBe(0);
     expect(visible).toBeNull();
   } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('resuming after a shortened lock screen rest expires does not replay feedback', async () => {
+  const { device, cues } = recordingAlerts();
+  let deadline: number | null = null;
+  const original = AppState.addEventListener;
+  AppState.addEventListener = (type, callback) =>
+    DeviceEventEmitter.addListener<string>(`app-state-${type}`, callback);
+  try {
+    await loggingRoute(service(), true, { ...device, live: {
+      async publish() {},
+      onAction: () => () => {},
+      pendingDeadline: () => deadline,
+    } });
+    jest.useFakeTimers();
+    await recordSet(1);
+    await act(async () => DeviceEventEmitter.emit('app-state-change', 'background'));
+    deadline = Date.now() + 30000;
+    jest.setSystemTime(deadline + 5000);
+    await act(async () => DeviceEventEmitter.emit('app-state-change', 'active'));
+    expect(screen.queryByRole('button', { name: 'Skip rest' })).toBeNull();
+    expect(cues).toEqual([]);
+  } finally {
+    AppState.addEventListener = original;
     jest.useRealTimers();
   }
 });
