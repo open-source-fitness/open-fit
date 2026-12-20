@@ -111,7 +111,7 @@ export function useRestTimer(service: WorkoutService, live?: LiveRestDevice, clo
         if (deadline !== timer.deadline) setActive(withDeadline(timer, deadline));
         return;
       }
-      if (deadline !== 0) setExpired(timer);
+      if (deadline !== 0) setExpired(withDeadline(timer, deadline));
       setActive(null);
     }
     const timeout = setTimeout(reconcile, Math.max(0, active.deadline - clock()));
