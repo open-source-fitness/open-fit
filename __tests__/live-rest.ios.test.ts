@@ -36,7 +36,8 @@ test('iOS sends exercise progress with a stale date, adjusts in place and dismis
   const action = jest.fn();
   const unsubscribe = liveRestDevice.onAction(action);
   await liveRestDevice.publish(rest);
-  expect(mockFactory.start).toHaveBeenCalledWith({ ...rest, interactive: true, stepSeconds: 15 }, undefined, new Date(rest.deadline));
+  expect(mockFactory.start).toHaveBeenCalledWith({ ...rest, interactive: true, stepSeconds: 15 },
+    'librelift://templates/active-exercise?sessionId=session&exerciseId=bench', new Date(rest.deadline));
   mockFactory.getInstances.mockReturnValue([mockActivity]);
   mockEvent({ source: 'ios-instance', target: 'extend:save-1' });
   expect(action).toHaveBeenCalledWith(rest.id, 'extend');
@@ -88,6 +89,8 @@ test('iOS accepts controls during an update and after a rejected update', async 
 
 test('iOS accepts taps for the recovered activity before the first refresh', async () => {
   const { liveRestDevice } = jest.requireActual<typeof import('../src/services/live-rest.ios')>('../src/services/live-rest.ios');
+  const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
+  jest.spyOn(Platform, 'Version', 'get').mockReturnValue('17.0');
   mockFactory.getInstances.mockReturnValue([mockActivity]);
   const action = jest.fn();
   const unsubscribe = liveRestDevice.onAction(action);
@@ -96,4 +99,14 @@ test('iOS accepts taps for the recovered activity before the first refresh', asy
   mockEvent({ source: 'ios-instance', target: 'shorten:restored' });
   expect(action.mock.calls).toEqual([['restored', 'shorten']]);
   unsubscribe();
+});
+
+test('replacing rest links the Live Activity to the new exercise with encoded IDs', async () => {
+  const { liveRestDevice } = jest.requireActual<typeof import('../src/services/live-rest.ios')>('../src/services/live-rest.ios');
+  await liveRestDevice.publish(rest);
+  mockFactory.getInstances.mockReturnValue([mockActivity]);
+  await liveRestDevice.publish({ ...rest, id: 'next', sessionId: 'session/a', sessionExerciseId: 'row & curl' });
+  expect(mockActivity.end).toHaveBeenCalledWith('immediate');
+  expect(mockFactory.start).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'next' }),
+    'librelift://templates/active-exercise?sessionId=session%2Fa&exerciseId=row%20%26%20curl', new Date(rest.deadline));
 });

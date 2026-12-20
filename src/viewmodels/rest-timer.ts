@@ -59,10 +59,15 @@ export function useRestTimer(service: WorkoutService, live?: LiveRestDevice, clo
   useEffect(() => {
     if (duration === undefined || restored.current) return;
     let mounted = true;
-    void service.getRest().then(saved => {
+    // Retry a transient database failure once, unless a newer recording won the race.
+    void service.getRest().catch(() => {
+      if (!mounted || restored.current) return null;
+      return service.getRest();
+    }).then(saved => {
       if (!mounted || restored.current) return;
       restored.current = true;
       setRecoveryComplete(true);
+      setRecoveryError(false);
       const actions = live?.takeActions?.(saved?.id) ?? [];
       if (!saved) return;
       const original = saved;

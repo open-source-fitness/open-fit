@@ -2,7 +2,7 @@
 
 import { randomUUID as mockRandomUUID } from 'node:crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AccessibilityInfo, Alert, Animated, Platform } from 'react-native';
+import { AccessibilityInfo, Alert, Animated, AppState, DeviceEventEmitter, Platform } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
 import { themes } from '../src/theme/palette';
@@ -960,11 +960,12 @@ test('expiry on the list stays on the list and dismisses compact rest', async ()
   }
 });
 
-async function reopenLogging(secondsAway: number, restAlerts?: RestAlerts) {
+async function reopenLogging(secondsAway: number, restAlerts?: RestAlerts, failFirstRead = false) {
   await cleanup();
   closeConnections();
   jest.setSystemTime(Date.now() + secondsAway * 1000);
   const reopened = service();
+  if (failFirstRead) jest.spyOn(reopened, 'getRest').mockRejectedValueOnce(new Error('SQLite busy'));
   await renderRouter({
     appDir: './app',
     overrides: { _layout: () => <RootLayout restAlerts={restAlerts} displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
@@ -1423,4 +1424,36 @@ test('a slow receipt refresh cannot overwrite a newer rest', async () => {
   expect(latest?.setNumber).toBe(2);
   await act(() => release());
   expect([...scheduled.keys()]).toEqual([latest?.id]);
+});
+
+test('retries a transient startup rest read without resetting the saved deadline', async () => {
+  await loggingRoute(service(), true);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    await reopenLogging(10, undefined, true);
+    expect(screen.getByRole('button', { name: 'Bench press, rest 00:35' })).toBeVisible();
+    expect(screen.queryByText(/Rest timer changes may not survive/)).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('granting notification access in device settings schedules the running rest on resume', async () => {
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((type, listener) =>
+    DeviceEventEmitter.addListener(`app-state-${type}`, listener));
+  const { device, scheduled } = recordingAlerts(false);
+  const storage = service();
+  await loggingRoute(storage, true, device);
+  await recordSet(1);
+  const saved = await storage.getRest();
+  expect(scheduled.size).toBe(0);
+  await pressControl(/^Settings, tab/);
+  expect(screen.getByRole('button', { name: 'Open notification settings' })).toBeVisible();
+  await act(async () => DeviceEventEmitter.emit('app-state-change', 'background'));
+  device.requestPermission = async () => true;
+  await act(async () => DeviceEventEmitter.emit('app-state-change', 'active'));
+  expect([...scheduled]).toEqual([[saved?.id, saved?.deadline]]);
+  await pressControl(/^Settings, tab/);
+  expect(screen.queryByRole('button', { name: 'Open notification settings' })).toBeNull();
 });

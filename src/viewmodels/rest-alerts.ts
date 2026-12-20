@@ -78,8 +78,17 @@ export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
   useNotificationNavigation(alerts);
   const [androidGranted, setAndroidGranted] = useState(false);
   useLiveCountdown(alerts, androidGranted);
-  const { preferences, preciseAlerts, setNotificationDenied } = useRestPreferences();
+  const { preferences, preciseAlerts, notificationDenied, setNotificationDenied } = useRestPreferences();
   const { logging: { rest: { active, expired, clock, cancelOnLaunch } } } = useWorkouts();
+  const [permissionRevision, setPermissionRevision] = useState(0);
+  useEffect(() => {
+    if (!active || !preferences.notifications || !notificationDenied) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active' && active.deadline > clock()) setPermissionRevision(value => value + 1);
+    });
+    return () => subscription.remove();
+  }, [active, preferences.notifications, notificationDenied, clock]);
+
   const previous = useRef(active);
   const scheduled = useRef(new Set<string>());
   useEffect(() => {
@@ -129,6 +138,6 @@ export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
       // Foreground feedback and live controls do not depend on notification delivery.
     });
     return () => { current = false; };
-  }, [active, expired, preferences, preciseAlerts, alerts, setNotificationDenied, clock, cancelOnLaunch]);
+  }, [active, expired, preferences, preciseAlerts, permissionRevision, alerts, setNotificationDenied, clock, cancelOnLaunch]);
   return null;
 }
