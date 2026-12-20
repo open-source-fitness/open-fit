@@ -20,6 +20,12 @@ jest.mock('expo-audio', () => ({}));
 jest.mock('expo-haptics', () => ({}));
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3 },
+  SchedulableTriggerInputTypes: { DATE: 'date' },
+  scheduleNotificationAsync: jest.fn(),
+  setNotificationHandler: jest.fn(),
+  addNotificationResponseReceivedListener: () => ({ remove: jest.fn() }),
+  getLastNotificationResponse: jest.fn(),
+  clearLastNotificationResponse: jest.fn(),
   getExactAlarmPermissionsAsync: jest.fn().mockResolvedValue({ granted: true, canAskAgain: true }),
   setNotificationChannelAsync: jest.fn(),
   getPermissionsAsync: jest.fn(),
@@ -1107,6 +1113,36 @@ test('permission denial leaves foreground feedback and a link to system settings
     await fireEvent(screen.getByRole('switch', { name: 'Rest haptics' }), 'valueChange', false);
     await act(async () => jest.advanceTimersByTime(45000));
     expect(cues).toEqual(['sound']);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a delivered rest alert opens the next set after expiry and process death', async () => {
+  const notifications = jest.requireMock('expo-notifications');
+  const { nativeAlerts } = jest.requireActual<typeof import('../src/services/rest-alerts')>('../src/services/rest-alerts');
+  const { device } = recordingAlerts();
+  const storage = service();
+  const { app } = await loggingRoute(storage, true, { ...device, schedule: nativeAlerts.schedule });
+  const exerciseId = app.getSearchParams().exerciseId;
+  jest.useFakeTimers();
+  try {
+    await nextSet();
+    await recordSet(2);
+    const request = notifications.scheduleNotificationAsync.mock.lastCall[0];
+    await act(async () => jest.advanceTimersByTime(45000));
+    expect(await storage.getRest()).toBeNull();
+    await cleanup();
+    closeConnections();
+    notifications.getLastNotificationResponse.mockReturnValueOnce({ notification: { request } });
+    const reopened = service();
+    const alerts = { ...device, onOpen: nativeAlerts.onOpen };
+    const cold = await renderRouter({
+      appDir: './app',
+      overrides: { _layout: () => <RootLayout restAlerts={alerts} displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
+    });
+    expect(await screen.findByText('Exercise set 3 of 3')).toBeVisible();
+    expect(cold.getSearchParams().exerciseId).toBe(exerciseId);
   } finally {
     jest.useRealTimers();
   }

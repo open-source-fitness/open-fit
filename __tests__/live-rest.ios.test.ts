@@ -30,7 +30,7 @@ const rest: LiveRest = {
 };
 
 test('iOS sends exercise progress with a stale date, adjusts in place and dismisses on skip', async () => {
-  const { liveRestDevice } = jest.requireActual<typeof import('../src/services/live-rest.ios')>('../src/services/live-rest.ios');
+  const { liveRestDevice } = jest.requireActual<typeof import('../src/services/ios-live-activity')>('../src/services/ios-live-activity');
   const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
   jest.spyOn(Platform, 'Version', 'get').mockReturnValue('17.0');
   const action = jest.fn();
@@ -54,7 +54,7 @@ test('iOS sends exercise progress with a stale date, adjusts in place and dismis
 });
 
 test('iOS 16 activities remain read-only and expired controls cannot change rest', async () => {
-  const { liveRestDevice } = jest.requireActual<typeof import('../src/services/live-rest.ios')>('../src/services/live-rest.ios');
+  const { liveRestDevice } = jest.requireActual<typeof import('../src/services/ios-live-activity')>('../src/services/ios-live-activity');
   const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
   mockFactory.getInstances.mockReturnValue([mockActivity]);
   const version = jest.spyOn(Platform, 'Version', 'get').mockReturnValue('16.4');
