@@ -27,6 +27,7 @@ export function useRestTimer(service: WorkoutService) {
   // Preserve a navigation hint only in memory when a rest expires off-screen.
   const [expired, setExpired] = useState<RestTimer | null>(null);
   const restored = useRef(false);
+  const [recoveryComplete, setRecoveryComplete] = useState(false);
   const previous = useRef<RestTimer | null>(null);
   const [recoveryError, setRecoveryError] = useState(false);
   const revision = useRef(0);
@@ -54,6 +55,7 @@ export function useRestTimer(service: WorkoutService) {
     void service.getRest().then(saved => {
       if (!mounted || restored.current) return;
       restored.current = true;
+      setRecoveryComplete(true);
       if (!saved) return;
       if (!duration || saved.deadline <= Date.now()) {
         if (duration) setExpired(saved);
@@ -101,6 +103,7 @@ export function useRestTimer(service: WorkoutService) {
 
   function recorded(input: SessionSetInput, hasRemaining: boolean) {
     restored.current = true;
+    setRecoveryComplete(true);
     setExpired(null);
     const durationSeconds = latestDuration.current;
     if (!durationSeconds || !hasRemaining) {
@@ -124,11 +127,12 @@ export function useRestTimer(service: WorkoutService) {
 
   function endSession(sessionId: string) {
     restored.current = true;
+    setRecoveryComplete(true);
     setExpired(null);
     setActive(current => current?.sessionId === sessionId ? null : current);
   }
 
-  return { active, expired, recorded, cleared, control, endSession, duration, recoveryError };
+  return { active, expired, recoveryComplete, recorded, cleared, control, endSession, duration, recoveryError };
 }
 
 export function useRemainingSeconds(deadline: number) {
