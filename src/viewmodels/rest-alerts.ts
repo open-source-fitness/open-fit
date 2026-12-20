@@ -47,10 +47,11 @@ export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
   useEffect(() => {
     const prior = previous.current;
     previous.current = active;
-    if (!prior || prior.id !== expired?.id || active) return;
+    if (!prior || !expired || prior.id !== expired.id || active) return;
+    const elapsed = Date.now() - expired.deadline;
     // Only a foreground expiry produces an in-app cue. Recovery never replays one.
     if (AppState.currentState !== 'background' && AppState.currentState !== 'inactive' &&
-      Date.now() - prior.deadline < 1000) alerts.feedback(preferences);
+      elapsed >= 0 && elapsed < 1000) alerts.feedback(preferences);
   }, [active, expired, alerts, preferences]);
 
   useEffect(() => {
