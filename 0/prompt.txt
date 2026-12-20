@@ -1,0 +1,13 @@
+How do I add an app Icon for both OSs in Expo?
+
+---
+
+Ok, I have added that icon and updated app.json. Build and install OpenFit on my iPhone 13 that is paired
+
+---
+
+Different question: How do I install an iOS  build onto a device using USB? Do I open up Xcode and do it that way?
+
+---
+
+Ok, make an android APK and save it to my desktop folder
