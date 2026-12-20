@@ -1,0 +1,21 @@
+A branch for this work tree has been pushed to GitHub. Make a pull request using the template.
+
+---
+
+Convert it into a Github stacked PR and make it ready for review
+
+---
+
+Remove the review request from Hkamm123. Review the pull requests using codex by commenting @codex review
+
+---
+
+What is the status of the reviews? Keep a task running to check on them
+
+---
+
+Give me a status update.
+
+---
+
+Respond and resolve the P2 findings

@@ -1,0 +1,67 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01MA8YYEJJ9E2627A2WZWRHAKC",
+  "session_id": "01a28c83-99ba-7112-bf13-80715273a299",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-20T05:31:45.671132Z",
+  "branch": "fix/209-rest-recovery",
+  "checkpoints_count": 8,
+  "files_touched": [
+    "__tests__/live-rest.ios.test.ts",
+    "__tests__/sqlite-workout-logging.test.tsx",
+    "src/services/live-rest.ios.ts",
+    "src/viewmodels/rest-alerts.ts",
+    "src/viewmodels/rest-timer.ts"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "d0e1b2696c3c",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 423751,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 16211207,
+    "output_tokens": 31350,
+    "api_call_count": 173,
+    "subagent_tokens": {
+      "input_tokens": 95737,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 3245086,
+      "output_tokens": 4281,
+      "api_call_count": 43
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 423751,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 16211207,
+    "output_tokens": 31350,
+    "api_call_count": 173,
+    "subagent_tokens": {
+      "input_tokens": 95737,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 3245086,
+      "output_tokens": 4281,
+      "api_call_count": 43
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 12,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 14,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 8
+  }
+}
