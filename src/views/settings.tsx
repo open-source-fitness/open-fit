@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ThemePreference } from '../services/theme-preference-store';
 import { useDisplayName } from '../viewmodels/display-name';
+import { useRestPreferences } from '../viewmodels/rest-preferences';
+import { restDurations } from '../services/rest-preference-store';
 import { useTheme } from '../viewmodels/theme';
 import { DisplayNameForm } from './display-name';
 import { Button, Card, Copy, FormError, Screen } from './ui';
@@ -22,6 +24,7 @@ export function SettingsScreen() {
           <Button label="Edit name" onPress={() => setEditing(true)} />
         </>}
       </Card>
+      <RestSettings />
       <AppearanceSettings />
     </Screen>
   );
@@ -82,4 +85,51 @@ function AppearanceSettings() {
       <Copy kind="muted">{preferenceStatus}</Copy>
     </Card>
   );
+}
+
+function durationLabel(seconds: number) {
+  return [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
+}
+
+function RestSettings() {
+  const { preferences, ready, saving, save, retryLoad, retrySave } = useRestPreferences();
+  const [expanded, setExpanded] = useState(false);
+  const { colors } = useTheme();
+  const { enabled, durationSeconds } = preferences;
+  const disabled = !ready || saving;
+
+  return <Card>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Copy kind="heading">Rest timer</Copy>
+      <Switch accessibilityLabel="Rest timer" accessibilityRole="switch" accessibilityState={{ disabled, checked: enabled }}
+        value={enabled} disabled={disabled}
+        onValueChange={value => void save({ ...preferences, enabled: value })} />
+    </View>
+    <Copy kind="muted">Start a countdown between sets of the same exercise.</Copy>
+    <Button label={`Rest duration: ${durationLabel(durationSeconds)}`} disabled={disabled}
+      onPress={() => setExpanded(!expanded)} />
+    {expanded && <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {restDurations.map(seconds => {
+        const checked = seconds === durationSeconds;
+        return <Pressable key={seconds} accessibilityRole="radio" accessibilityLabel={durationLabel(seconds)}
+          accessibilityState={{ checked, disabled }} disabled={disabled}
+          style={{ minHeight: 48, padding: 12, justifyContent: 'center',
+            backgroundColor: checked ? colors.surfaceStrong : colors.background }}
+          onPress={() => {
+            setExpanded(false);
+            void save({ ...preferences, durationSeconds: seconds });
+          }}>
+          <Copy>{durationLabel(seconds)}</Copy>
+        </Pressable>;
+      })}
+    </View>}
+    {retryLoad && <>
+      <FormError message="Your rest settings couldn’t be loaded." />
+      <Button label="Retry loading rest settings" onPress={retryLoad} />
+    </>}
+    {retrySave && <>
+      <FormError message="Your rest settings couldn’t be saved." />
+      <Button label="Retry saving rest settings" onPress={retrySave} />
+    </>}
+  </Card>;
 }
