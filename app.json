@@ -11,10 +11,15 @@
       "expo-asset",
       "expo-status-bar",
       "expo-image",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-dev-client"
     ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "org.opensourcefitness.openfit"
+    },
+    "android": {
+      "package": "org.opensourcefitness.openfit"
     }
   }
 }
