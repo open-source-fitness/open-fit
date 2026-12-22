@@ -2,6 +2,7 @@
   "expo": {
     "name": "OpenFit",
     "slug": "libre-lift",
+    "icon": "./assets/icon.png",
     "version": "0.1.0",
     "scheme": "librelift",
     "userInterfaceStyle": "automatic",
