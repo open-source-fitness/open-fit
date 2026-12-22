@@ -100,7 +100,7 @@ export interface SaveSessionSetInput extends SessionSetInput {
 }
 
 export type SessionSetMutationResult =
-  | { ok: true; set: SessionSet }
+  | { ok: true; set: SessionSet; committedRest?: RestTimer | null }
   | { ok: false; code: 'stale-set'; set: SessionSet }
   | { ok: false; code: 'invalid-input' | 'session-not-found' | 'set-not-found' | 'finalized-session-conflict' }
   | SessionStorageFailure;

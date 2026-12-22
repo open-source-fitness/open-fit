@@ -69,7 +69,7 @@ function useLiveCountdown(alerts: RestAlerts, androidGranted: boolean) {
         backgroundColor: colors.background, textColor: colors.text,
         completedSets: sets.filter(set => set.actualReps !== null).length, totalSets: sets.length,
         nextSetNumber: next.setNumber, targetReps: next.targetReps, targetWeight: next.targetWeight,
-      } : null);
+      } : null, clock);
     }).catch(() => {
       // The app countdown remains usable when system surfaces are unavailable.
     });
@@ -81,8 +81,17 @@ export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
   useNotificationNavigation(alerts);
   const [androidGranted, setAndroidGranted] = useState(false);
   useLiveCountdown(alerts, androidGranted);
-  const { preferences, preciseAlerts, setNotificationDenied } = useRestPreferences();
+  const { preferences, preciseAlerts, notificationDenied, setNotificationDenied } = useRestPreferences();
   const { logging: { rest: { active, expired, clock, cancelOnLaunch } } } = useWorkouts();
+  const [permissionRevision, setPermissionRevision] = useState(0);
+  useEffect(() => {
+    if (!active || !preferences.notifications || !notificationDenied) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active' && active.deadline > clock()) setPermissionRevision(value => value + 1);
+    });
+    return () => subscription.remove();
+  }, [active, preferences.notifications, notificationDenied, clock]);
+
   const previous = useRef(active);
   const scheduled = useRef(new Set<string>());
   useEffect(() => {
@@ -107,7 +116,7 @@ export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
     pending.current = pending.current.then(async () => {
       if (!current) return;
       for (const id of scheduled.current) {
-        if (expired?.id !== id || AppState.currentState === 'active') {
+        if (cancelOnLaunch === id || expired?.id !== id || AppState.currentState === 'active') {
           try {
             await alerts.cancel(id);
           } catch {
@@ -133,6 +142,6 @@ export function RestAlertSync({ alerts }: { alerts: RestAlerts }) {
       // Foreground feedback and live controls do not depend on notification delivery.
     });
     return () => { current = false; };
-  }, [active, expired, preferences, preciseAlerts, alerts, setNotificationDenied, clock, cancelOnLaunch]);
+  }, [active, expired, preferences, preciseAlerts, permissionRevision, alerts, setNotificationDenied, clock, cancelOnLaunch]);
   return null;
 }

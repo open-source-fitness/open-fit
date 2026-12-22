@@ -116,6 +116,7 @@ private object Countdown {
       manager.createNotificationChannel(NotificationChannel(CHANNEL, "Rest countdown", NotificationManager.IMPORTANCE_LOW))
     }
     val id = rest.getString("id")
+    val stepSeconds = rest.getLong("stepMs") / 1000
     val notification = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
       .setContentIntent(openExercise(context, rest))
@@ -123,8 +124,8 @@ private object Countdown {
       .setContentText(rest.getString("target"))
       .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
       .setWhen(deadline).setUsesChronometer(true).setChronometerCountDown(true)
-      .addAction(0, "−15s", command(context, id, "shorten"))
-      .addAction(0, "+15s", command(context, id, "extend"))
+      .addAction(0, "−${stepSeconds}s", command(context, id, "shorten"))
+      .addAction(0, "+${stepSeconds}s", command(context, id, "extend"))
       .addAction(0, "Skip rest", command(context, id, "skip"))
     if (Build.VERSION.SDK_INT >= 36 && manager.canPostPromotedNotifications()) {
       notification.setRequestPromotedOngoing(true)

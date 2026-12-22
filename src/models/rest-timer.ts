@@ -1,3 +1,5 @@
+export type RestAction = 'shorten' | 'extend' | 'skip';
+
 export interface RestTimer {
   id: string;
   sessionId: string;

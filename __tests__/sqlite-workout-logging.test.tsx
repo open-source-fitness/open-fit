@@ -966,11 +966,12 @@ test('expiry on the list stays on the list and dismisses compact rest', async ()
   }
 });
 
-async function reopenLogging(secondsAway: number, restAlerts?: RestAlerts) {
+async function reopenLogging(secondsAway: number, restAlerts?: RestAlerts, failFirstRead = false) {
   await cleanup();
   closeConnections();
   jest.setSystemTime(Date.now() + secondsAway * 1000);
   const reopened = service();
+  if (failFirstRead) jest.spyOn(reopened, 'getRest').mockRejectedValueOnce(new Error('SQLite busy'));
   await renderRouter({
     appDir: './app',
     overrides: { _layout: () => <RootLayout restAlerts={restAlerts} displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
@@ -1398,4 +1399,123 @@ test('granting Android notification access during rest makes its ongoing countdo
   expect(visible).toBeNull();
   await act(async () => grant());
   expect(visible).toMatchObject({ nextSetNumber: 2, exerciseName: 'Bench press' });
+});
+
+test('a committed set replaces the prior countdown without a second rest read', async () => {
+  const storage = service();
+  const { device, scheduled } = recordingAlerts();
+  await loggingRoute(storage, true, device);
+  await recordSet(1);
+  await pressControl('Collapse rest timer');
+  await goToExerciseSet(2);
+  expect(scheduled.size).toBe(1);
+  const [priorId] = scheduled.keys();
+  const read = jest.spyOn(storage, 'getRest').mockRejectedValue(new Error('rest unavailable'));
+  await recordSet(2);
+  expect(screen.queryByText('Couldn’t save this set.')).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  expect(scheduled.has(priorId)).toBe(false);
+  expect(scheduled.size).toBe(1);
+  await pressControl('Collapse rest timer');
+  await goToExerciseSet(2);
+  expect(screen.getByRole('checkbox', { name: 'Record set 2', checked: true })).toBeVisible();
+});
+
+test('cold shortening cancels the old alert even when the new deadline passed during recovery', async () => {
+  const { device, scheduled } = recordingAlerts();
+  await loggingRoute(service(), true, device);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    const [id] = scheduled.keys();
+    await reopenLogging(31, { ...device, live: {
+      async publish() {},
+      onAction: () => () => {},
+      takeActions: () => [{ id, action: 'shorten', timestamp: Date.now() - 3000 }],
+    } });
+    expect(scheduled.size).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a late control cannot silence a countdown waiting for its expiry callback', async () => {
+  const { device, scheduled, cues } = recordingAlerts();
+  let control: Parameters<LiveRestDevice['onAction']>[0] = () => {};
+  await loggingRoute(service(), true, { ...device, live: {
+    async publish() {},
+    onAction(listener) { control = listener; return () => {}; },
+  } });
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    const [id] = scheduled.keys();
+    await act(async () => jest.advanceTimersByTime(44999));
+    jest.setSystemTime(Date.now() + 2);
+    await act(async () => control(id, 'skip'));
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(cues).toEqual(['sound haptics']);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a slow receipt refresh cannot overwrite a newer rest', async () => {
+  let loseResponse = false;
+  const storage = service(() => {
+    const lose = loseResponse;
+    loseResponse = false;
+    return lose;
+  });
+  const { device, scheduled } = recordingAlerts();
+  await loggingRoute(storage, true, device);
+  loseResponse = true;
+  await recordSet(1);
+  const getSession = storage.getActiveSession;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  jest.spyOn(storage, 'getActiveSession').mockImplementationOnce(async () => {
+    const snapshot = await getSession();
+    await pending;
+    return snapshot;
+  });
+  await pressControl('Retry set 1');
+  await nextSet();
+  await recordSet(2);
+  const latest = await storage.getRest();
+  expect(latest?.setNumber).toBe(2);
+  await act(() => release());
+  expect([...scheduled.keys()]).toEqual([latest?.id]);
+});
+
+test('retries a transient startup rest read without resetting the saved deadline', async () => {
+  await loggingRoute(service(), true);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    await reopenLogging(10, undefined, true);
+    expect(screen.getByRole('button', { name: 'Bench press, rest 00:35' })).toBeVisible();
+    expect(screen.queryByText(/Rest timer changes may not survive/)).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('granting notification access in device settings schedules the running rest on resume', async () => {
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((type, listener) =>
+    DeviceEventEmitter.addListener(`app-state-${type}`, listener));
+  const { device, scheduled } = recordingAlerts(false);
+  const storage = service();
+  await loggingRoute(storage, true, device);
+  await recordSet(1);
+  const saved = await storage.getRest();
+  expect(scheduled.size).toBe(0);
+  await pressControl(/^Settings, tab/);
+  expect(screen.getByRole('button', { name: 'Open notification settings' })).toBeVisible();
+  await act(async () => DeviceEventEmitter.emit('app-state-change', 'background'));
+  device.requestPermission = async () => true;
+  await act(async () => DeviceEventEmitter.emit('app-state-change', 'active'));
+  expect([...scheduled]).toEqual([[saved?.id, saved?.deadline]]);
+  await pressControl(/^Settings, tab/);
+  expect(screen.queryByRole('button', { name: 'Open notification settings' })).toBeNull();
 });
