@@ -1,3 +1,4 @@
+import { nextUncheckedIndex } from '../models/rest-timer';
 import { Stack, useIsFocused, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { Alert, Animated, Easing, Keyboard, StyleSheet, View } from 'react-native';
@@ -85,7 +86,7 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
     {focused && <CompactRest session={session} expand={openExercise} disabled={endingOrFinished || retryingCompletion} />}
     <ExerciseTrace>
       {session.exercises.map((exercise, index) => {
-        const recorded = exercise.sets.filter(set => logging.setRow(session.id, exercise, set).checked).length;
+        const recorded = exercise.sets.filter(set => logging.setRow(session.id, exercise.id, set).checked).length;
         return <ExerciseTraceLink key={exercise.id} exercise={exercise}
           connectAbove={index > 0} connectBelow={index < session.exercises.length - 1}
           description={`${recorded} of ${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'} recorded`}
@@ -130,7 +131,7 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
   const { logging } = useWorkouts();
   const { afterSet } = useLocalSearchParams<{ afterSet?: string }>();
   const { sets } = exercise;
-  const rows = sets.map(set => logging.setRow(session.id, exercise, set));
+  const rows = sets.map(set => logging.setRow(session.id, exercise.id, set));
   const [{ position, slide }, setSelection] = useState<{ position: number; slide: SetSlide | null }>(() => {
     const { expired } = logging.rest;
     const previousSet = expired?.sessionId === session.id && expired.sessionExerciseId === exercise.id
@@ -143,8 +144,7 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
   const [collapsedId, setCollapsedId] = useState<string | null>(null);
   const previousRest = useRef(rest);
   function nextUnchecked(after: number) {
-    const next = sets.findIndex((set, index) => set.setNumber > after && !rows[index].checked);
-    return next >= 0 ? next : rows.findIndex(item => !item.checked);
+    return nextUncheckedIndex(sets, after, index => rows[index].checked);
   }
   const upcoming = rest ? nextUnchecked(rest.setNumber) : -1;
   useLayoutEffect(() => {

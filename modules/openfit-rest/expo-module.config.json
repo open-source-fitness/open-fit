@@ -1,4 +1,9 @@
 {
-  "platforms": ["android"],
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["RestLaunchModule"],
+    "appDelegateSubscribers": ["RestLaunchSubscriber"],
+    "podspecPath": "apple/OpenFitRest.podspec"
+  },
   "android": { "modules": ["org.opensourcefitness.rest.RestModule"] }
 }

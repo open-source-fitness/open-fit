@@ -1,7 +1,7 @@
 import type { LiveRestDevice } from '../services/rest-alerts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { startRest, type RestTimer } from '../models/rest-timer';
+import type { RestTimer } from '../models/rest-timer';
 import type { SessionSetInput, WorkoutService } from '../services/workout-service';
 import { maxRestSeconds, restStepSeconds } from '../services/rest-preference-store';
 import { useRestDuration } from './rest-preferences';
@@ -24,7 +24,9 @@ export function applyRestAction(rest: RestTimer, action: RestAction, now: number
   return withDeadline(rest, deadline);
 }
 
-export function useRestTimer(service: WorkoutService, live?: LiveRestDevice) {
+const systemClock = () => Date.now();
+
+export function useRestTimer(service: WorkoutService, live?: LiveRestDevice, clock = systemClock) {
   const duration = useRestDuration();
   const latestDuration = useRef(duration);
   const [active, setActive] = useState<RestTimer | null>(null);
@@ -33,6 +35,8 @@ export function useRestTimer(service: WorkoutService, live?: LiveRestDevice) {
   const [expired, setExpired] = useState<RestTimer | null>(null);
   const restored = useRef(false);
   const [recoveryComplete, setRecoveryComplete] = useState(false);
+  const [cancelOnLaunch, setCancelOnLaunch] = useState<string | null>(null);
+  const [targetRevision, setTargetRevision] = useState(0);
   const previous = useRef<RestTimer | null>(null);
   const [recoveryError, setRecoveryError] = useState(false);
   const revision = useRef(0);
@@ -61,21 +65,28 @@ export function useRestTimer(service: WorkoutService, live?: LiveRestDevice) {
       if (!mounted || restored.current) return;
       restored.current = true;
       setRecoveryComplete(true);
+      const actions = live?.takeActions?.() ?? [];
       if (!saved) return;
+      const original = saved;
       const deadline = live?.pendingDeadline?.(saved.id);
-      if (deadline != null) saved = withDeadline(saved, deadline);
-      if (!duration || saved.deadline <= Date.now()) {
-        if (duration) setExpired(saved);
-        void persist(saved.id, null);
+      if (deadline != null) saved = deadline === 0 ? null : withDeadline(saved, deadline);
+      for (const { id, action, timestamp } of actions) {
+        if (!saved || id !== saved.id || timestamp >= saved.deadline) continue;
+        saved = applyRestAction(saved, action, timestamp);
+      }
+      if (!duration || !saved || saved.deadline <= clock()) {
+        if (duration && saved) setExpired(saved);
+        else setCancelOnLaunch(original.id);
+        void persist(original.id, null);
         return;
       }
-      if (deadline == null) previous.current = saved;
+      if (saved === original) previous.current = saved;
       setActive(saved);
     }).catch(() => {
       if (mounted && !restored.current) setRecoveryError(true);
     });
     return () => { mounted = false; };
-  }, [duration, service, persist, live]);
+  }, [duration, service, persist, live, clock]);
 
   useEffect(() => {
     const prior = previous.current;
@@ -96,14 +107,14 @@ export function useRestTimer(service: WorkoutService, live?: LiveRestDevice) {
     function reconcile() {
       if (previous.current !== timer) return;
       const deadline = live?.pendingDeadline?.(timer.id) ?? timer.deadline;
-      if (deadline > Date.now()) {
+      if (deadline > clock()) {
         if (deadline !== timer.deadline) setActive(withDeadline(timer, deadline));
         return;
       }
       if (deadline !== 0) setExpired(withDeadline(timer, deadline));
       setActive(null);
     }
-    const timeout = setTimeout(reconcile, Math.max(0, active.deadline - Date.now()));
+    const timeout = setTimeout(reconcile, Math.max(0, active.deadline - clock()));
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') reconcile();
     });
@@ -111,36 +122,45 @@ export function useRestTimer(service: WorkoutService, live?: LiveRestDevice) {
       clearTimeout(timeout);
       subscription.remove();
     };
-  }, [active, live]);
+  }, [active, live, clock]);
 
-  function recorded(input: SessionSetInput, hasRemaining: boolean) {
+  function recorded(input: SessionSetInput, committed: RestTimer | null) {
+    // A later recording may already have replaced this operation in SQLite.
+    if (committed && committed.id !== input.operationId) return;
     restored.current = true;
     setRecoveryComplete(true);
-    setExpired(null);
-    const durationSeconds = latestDuration.current;
-    if (!durationSeconds || !hasRemaining) {
-      setActive(null);
+    if (committed && !latestDuration.current) {
+      void persist(committed.id, null);
       return;
     }
-    const rest = startRest(input, durationSeconds, Date.now());
-    setActive(current => current?.id === rest.id ? current : rest);
+    const elapsed = committed && committed.deadline <= clock() ? committed : null;
+    if (elapsed) void persist(elapsed.id, null);
+    const next = elapsed ? null : committed;
+    if (next && previous.current?.id === next.id) return;
+    previous.current = next;
+    setExpired(elapsed);
+    setActive(next);
   }
 
   function cleared(input: SessionSetInput) {
+    const timer = previous.current;
+    if (timer?.sessionId === input.sessionId && timer.sessionExerciseId === input.sessionExerciseId) {
+      setTargetRevision(value => value + 1);
+    }
     setActive(current => current?.sessionId === input.sessionId
       && current.sessionExerciseId === input.sessionExerciseId && current.setNumber === input.setNumber
       ? null : current);
   }
 
   const control = useCallback((id: string, action: RestAction) => {
-    const now = Date.now();
+    const now = clock();
     const deadline = live?.pendingDeadline?.(id);
     setActive(current => {
       if (current?.id !== id) return current;
       if (deadline == null) return applyRestAction(current, action, now);
       return deadline > now ? withDeadline(current, deadline) : null;
     });
-  }, [live]);
+  }, [live, clock]);
 
   function endSession(sessionId: string) {
     restored.current = true;
@@ -149,16 +169,16 @@ export function useRestTimer(service: WorkoutService, live?: LiveRestDevice) {
     setActive(current => current?.sessionId === sessionId ? null : current);
   }
 
-  return { active, expired, recoveryComplete, recorded, cleared, control, endSession, duration, recoveryError };
+  return { clock, active, expired, recoveryComplete, cancelOnLaunch, targetRevision, recorded, cleared, control, endSession, duration, recoveryError };
 }
 
-export function useRemainingSeconds(deadline: number) {
-  const [now, setNow] = useState(Date.now);
+export function useRemainingSeconds(deadline: number, clock: () => number) {
+  const [now, setNow] = useState(clock);
   useEffect(() => {
     let tick: ReturnType<typeof setTimeout>;
     function refresh() {
       clearTimeout(tick);
-      const time = Date.now();
+      const time = clock();
       setNow(time);
       const remaining = deadline - time;
       if (remaining > 0) tick = setTimeout(refresh, remaining % 1000 || 1000);
@@ -169,6 +189,6 @@ export function useRemainingSeconds(deadline: number) {
       clearTimeout(tick);
       subscription.remove();
     };
-  }, [deadline]);
+  }, [deadline, clock]);
   return Math.max(0, Math.ceil((deadline - now) / 1000));
 }

@@ -26,9 +26,10 @@ import { chrome } from '../src/theme/palette';
 import { Button, FormError } from '../src/views/ui';
 
 export default function RootLayout({
-  catalogService = bundledExerciseCatalogService, displayNameStore, workoutServiceFactory, restAlerts = nativeAlerts,
+  catalogService = bundledExerciseCatalogService, displayNameStore, workoutServiceFactory, restAlerts = nativeAlerts, restClock,
 }: {
   restAlerts?: RestAlerts;
+  restClock?: () => number;
   catalogService?: ExerciseCatalogService;
   displayNameStore?: DisplayNameStore;
   workoutServiceFactory?: () => WorkoutService;
@@ -46,7 +47,7 @@ export default function RootLayout({
       <DisplayNameProvider store={services.displayNameStore}>
         <RestPreferenceProvider store={restPreferenceStore}
           alarms={Platform.OS === 'android' ? Notifications : undefined}>
-          <WorkoutProvider service={services.workoutService} live={restAlerts.live}>
+          <WorkoutProvider service={services.workoutService} live={restAlerts.live} clock={restClock}>
             <ExerciseCatalogProvider service={catalogService}>
               <Navigation />
               <RestAlertSync alerts={restAlerts} />

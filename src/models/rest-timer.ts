@@ -18,3 +18,9 @@ export function startRest(input: {
     setNumber: input.setNumber, durationSeconds, deadline: now + durationSeconds * 1000,
   };
 }
+
+// Continue forward in exercise order before returning to an earlier skipped set.
+export function nextUncheckedIndex(sets: readonly { setNumber: number }[], after: number, checked: (index: number) => boolean) {
+  const later = sets.findIndex((set, index) => set.setNumber > after && !checked(index));
+  return later >= 0 ? later : sets.findIndex((_, index) => !checked(index));
+}

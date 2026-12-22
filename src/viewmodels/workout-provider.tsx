@@ -20,8 +20,8 @@ interface WorkoutContextValue {
 
 const WorkoutContext = createContext<WorkoutContextValue | null>(null);
 
-export function WorkoutProvider({ service, live, children }: PropsWithChildren<{ service: WorkoutService; live?: LiveRestDevice }>) {
-  const logging = useWorkoutLogging(service, live);
+export function WorkoutProvider({ service, live, clock, children }: PropsWithChildren<{ service: WorkoutService; live?: LiveRestDevice; clock?: () => number }>) {
+  const logging = useWorkoutLogging(service, live, clock);
   const [draftRecords, setDraftRecords] = useState<Record<string, { content: TemplateDraft; context: TemplateSaveContext }>>({});
   const drafts = Object.fromEntries(Object.entries(draftRecords).map(([id, draft]) => [id, draft.content]));
   const draftItemNumber = useRef(0);

@@ -17,6 +17,8 @@ export interface LiveRest extends RestTimer {
 }
 
 export interface LiveRestDevice {
+  /** Button taps received before the JavaScript listener was ready. */
+  takeActions?(): Array<{ id: string; action: RestAction; timestamp: number }>;
   /** Absolute end time from lock screen controls, zero for Skip, null when unchanged. */
   pendingDeadline?(id: string): number | null;
   publish(rest: LiveRest | null): Promise<void>;

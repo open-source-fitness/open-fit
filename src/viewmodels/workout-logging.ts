@@ -2,11 +2,11 @@ import type { LiveRestDevice } from '../services/rest-alerts';
 import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';
 import { useRestTimer } from './rest-timer';
-import type { SessionExercise, SessionSet } from '../models/workout';
+import type { RestTimer } from '../models/rest-timer';
+import type { SessionSet } from '../models/workout';
 import type { SaveSessionSetInput, SessionSetInput, WorkoutService } from '../services/workout-service';
 
 type SetLocation = Pick<SessionSetInput, 'sessionId' | 'sessionExerciseId' | 'setNumber'>;
-type RowLocation = SetLocation & { exercise: SessionExercise };
 type SetRequest = SessionSetInput | SaveSessionSetInput;
 type ActualDraft = { weight: string; reps: string };
 type WriteAttempt = 'new' | 'retry';
@@ -18,14 +18,14 @@ type WriteState =
   | FailedWrite;
 
 type SetWriteResult =
-  | { saved: SessionSet; failure?: never }
+  | { saved: SessionSet; committedRest?: RestTimer | null; failure?: never }
   | { saved?: SessionSet; failure: FailedWrite };
 
 type FailedSets = { canRetry: boolean };
 type EndWritePolicy = 'wait-for-pending' | 'retry-failed';
 
 interface LoggingRow {
-  location: RowLocation;
+  location: SetLocation;
   saved: SessionSet;
   draft: ActualDraft | null;
   write: WriteState;
@@ -47,7 +47,7 @@ function displayedValues({ draft, saved }: LoggingRow): ActualDraft {
   };
 }
 
-function readRow(rows: ReadonlyMap<string, LoggingRow>, location: RowLocation, saved: SessionSet): LoggingRow {
+function readRow(rows: ReadonlyMap<string, LoggingRow>, location: SetLocation, saved: SessionSet): LoggingRow {
   const row = rows.get(rowKey(location));
   if (row) return { ...row, saved: latestSet(row.saved, saved) };
   return { location, saved, draft: null, write: { status: 'idle' } };
@@ -63,8 +63,8 @@ function summarizeFailures(rows: readonly LoggingRow[]): FailedSets | null {
   return hasFailure ? { canRetry: false } : null;
 }
 
-export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice) {
-  const rest = useRestTimer(service, live);
+export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice, clock?: () => number) {
+  const rest = useRestTimer(service, live, clock);
   // Commands need the latest row immediately, before React renders another press.
   const current = useRef(new Map<string, LoggingRow>());
   const ending = useRef(new Set<string>());
@@ -77,7 +77,7 @@ export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice
     setRows(next);
   }
 
-  function change(location: RowLocation, saved: SessionSet, field: keyof ActualDraft, value: string) {
+  function change(location: SetLocation, saved: SessionSet, field: keyof ActualDraft, value: string) {
     const row = readRow(current.current, location, saved);
     if (!canEdit(row)) return;
     update({ ...row, draft: { ...displayedValues(row), [field]: value }, validationError: undefined });
@@ -97,19 +97,19 @@ export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice
     return write.status === 'idle' || write.clearState === undefined;
   }
 
-  function record(location: RowLocation, saved: SessionSet) {
+  function record(location: SetLocation, saved: SessionSet) {
     const row = readRow(current.current, location, saved);
     if (!canEdit(row) || row.saved.actualReps !== null) return;
     return save(row);
   }
 
-  function correct(location: RowLocation, saved: SessionSet) {
+  function correct(location: SetLocation, saved: SessionSet) {
     const row = readRow(current.current, location, saved);
     if (!canEdit(row) || row.saved.actualReps === null || !row.draft) return;
     return save(row);
   }
 
-  function clear(location: RowLocation, saved: SessionSet) {
+  function clear(location: SetLocation, saved: SessionSet) {
     const row = readRow(current.current, location, saved);
     if (!canClear(row)) return;
     if (row.write.status === 'pending') {
@@ -166,14 +166,16 @@ export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice
     return saved ? latestSet(receipt, saved) : receipt;
   }
 
-  async function writeSet(input: SetRequest, attempt: WriteAttempt): Promise<SetWriteResult> {
+  async function writeSet(input: SetRequest, attempt: WriteAttempt, recording: boolean): Promise<SetWriteResult> {
     const saving = 'actualReps' in input;
     const failureMessage = saving ? 'Couldn’t save this set.' : 'Couldn’t clear this set.';
     try {
       const result = saving ? await service.saveSessionSet(input, rest.duration) : await service.clearSessionSet(input);
       if (result.ok) {
         const saved = attempt === 'retry' ? await refreshRetriedSet(input, result.set) : result.set;
-        return { saved };
+        // Reconcile against the committed countdown, including retries after a lost receipt.
+        const committedRest = recording ? await service.getRest() : undefined;
+        return { saved, committedRest };
       }
       if (result.code === 'stale-set') {
         const failure: FailedWrite = {
@@ -201,7 +203,8 @@ export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice
   function submit(row: LoggingRow, input: SetRequest, attempt: WriteAttempt = 'new'): Promise<void> {
     // Publish the pending row before starting the async write.
     const done = Promise.resolve().then(async () => {
-      const result = await writeSet(input, attempt);
+      const recording = 'actualReps' in input && row.saved.actualReps === null;
+      const result = await writeSet(input, attempt, recording);
       const currentRow = readRow(current.current, row.location, row.saved);
       const next: LoggingRow = {
         ...currentRow,
@@ -217,12 +220,8 @@ export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice
       if (result.failure || next.saved.version !== input.expectedVersion + 1) return;
       if (next.saved.actualReps === null) {
         rest.cleared(input);
-      } else if (row.saved.actualReps === null) {
-        const hasRemaining = row.location.exercise.sets.some(set => {
-          const location = { ...row.location, setNumber: set.setNumber };
-          return readRow(current.current, location, set).saved.actualReps === null;
-        });
-        rest.recorded(input, hasRemaining);
+      } else if (result.committedRest !== undefined) {
+        rest.recorded(input, result.committedRest);
       }
     });
     const write: WriteState = {
@@ -242,7 +241,7 @@ export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice
     return submit(row, { ...input, ...newWriteInput(row) });
   }
 
-  function retry(location: RowLocation, saved: SessionSet) {
+  function retry(location: SetLocation, saved: SessionSet) {
     if (ending.current.has(location.sessionId)) return;
     return retryRow(readRow(current.current, location, saved));
   }
@@ -282,8 +281,8 @@ export function useWorkoutLogging(service: WorkoutService, live?: LiveRestDevice
     }
   }
 
-  function setRow(sessionId: string, exercise: SessionExercise, set: SessionSet) {
-    const location = { sessionId, sessionExerciseId: exercise.id, exercise, setNumber: set.setNumber };
+  function setRow(sessionId: string, sessionExerciseId: string, set: SessionSet) {
+    const location = { sessionId, sessionExerciseId, setNumber: set.setNumber };
     const row = readRow(rows, location, set);
     const checked = row.saved.actualReps !== null;
     const editable = canEdit(row);
