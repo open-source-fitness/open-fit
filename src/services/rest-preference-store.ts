@@ -6,7 +6,9 @@ export interface RestPreferences {
 }
 
 export const defaultRestPreferences: RestPreferences = { enabled: true, durationSeconds: 45 };
-export const restDurations = Array.from({ length: 40 }, (_, index) => (index + 1) * 15);
+export const maxRestSeconds = 600;
+export const restStepSeconds = 15;
+export const restDurations = Array.from({ length: maxRestSeconds / restStepSeconds }, (_, index) => (index + 1) * restStepSeconds);
 
 export interface RestPreferenceStore {
   read(): Promise<RestPreferences>;
