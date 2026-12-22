@@ -1,9 +1,11 @@
 import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';
-import type { SessionSet } from '../models/workout';
+import { useRestTimer } from './rest-timer';
+import type { SessionExercise, SessionSet } from '../models/workout';
 import type { SaveSessionSetInput, SessionSetInput, WorkoutService } from '../services/workout-service';
 
 type SetLocation = Pick<SessionSetInput, 'sessionId' | 'sessionExerciseId' | 'setNumber'>;
+type RowLocation = SetLocation & { exercise: SessionExercise };
 type SetRequest = SessionSetInput | SaveSessionSetInput;
 type ActualDraft = { weight: string; reps: string };
 type WriteAttempt = 'new' | 'retry';
@@ -22,7 +24,7 @@ type FailedSets = { canRetry: boolean };
 type EndWritePolicy = 'wait-for-pending' | 'retry-failed';
 
 interface LoggingRow {
-  location: SetLocation;
+  location: RowLocation;
   saved: SessionSet;
   draft: ActualDraft | null;
   write: WriteState;
@@ -44,7 +46,7 @@ function displayedValues({ draft, saved }: LoggingRow): ActualDraft {
   };
 }
 
-function readRow(rows: ReadonlyMap<string, LoggingRow>, location: SetLocation, saved: SessionSet): LoggingRow {
+function readRow(rows: ReadonlyMap<string, LoggingRow>, location: RowLocation, saved: SessionSet): LoggingRow {
   const row = rows.get(rowKey(location));
   if (row) return { ...row, saved: latestSet(row.saved, saved) };
   return { location, saved, draft: null, write: { status: 'idle' } };
@@ -61,6 +63,7 @@ function summarizeFailures(rows: readonly LoggingRow[]): FailedSets | null {
 }
 
 export function useWorkoutLogging(service: WorkoutService) {
+  const rest = useRestTimer();
   // Commands need the latest row immediately, before React renders another press.
   const current = useRef(new Map<string, LoggingRow>());
   const ending = useRef(new Set<string>());
@@ -73,7 +76,7 @@ export function useWorkoutLogging(service: WorkoutService) {
     setRows(next);
   }
 
-  function change(location: SetLocation, saved: SessionSet, field: keyof ActualDraft, value: string) {
+  function change(location: RowLocation, saved: SessionSet, field: keyof ActualDraft, value: string) {
     const row = readRow(current.current, location, saved);
     if (!canEdit(row)) return;
     update({ ...row, draft: { ...displayedValues(row), [field]: value }, validationError: undefined });
@@ -93,19 +96,19 @@ export function useWorkoutLogging(service: WorkoutService) {
     return write.status === 'idle' || write.clearState === undefined;
   }
 
-  function record(location: SetLocation, saved: SessionSet) {
+  function record(location: RowLocation, saved: SessionSet) {
     const row = readRow(current.current, location, saved);
     if (!canEdit(row) || row.saved.actualReps !== null) return;
     return save(row);
   }
 
-  function correct(location: SetLocation, saved: SessionSet) {
+  function correct(location: RowLocation, saved: SessionSet) {
     const row = readRow(current.current, location, saved);
     if (!canEdit(row) || row.saved.actualReps === null || !row.draft) return;
     return save(row);
   }
 
-  function clear(location: SetLocation, saved: SessionSet) {
+  function clear(location: RowLocation, saved: SessionSet) {
     const row = readRow(current.current, location, saved);
     if (!canClear(row)) return;
     if (row.write.status === 'pending') {
@@ -124,7 +127,9 @@ export function useWorkoutLogging(service: WorkoutService) {
 
   function newWriteInput(row: LoggingRow): SessionSetInput {
     return {
-      ...row.location,
+      sessionId: row.location.sessionId,
+      sessionExerciseId: row.location.sessionExerciseId,
+      setNumber: row.location.setNumber,
       operationId: randomUUID(),
       expectedVersion: row.saved.version,
     };
@@ -207,6 +212,17 @@ export function useWorkoutLogging(service: WorkoutService) {
         return clearRow(next);
       }
       update(next);
+      // A reconciled receipt can refer to an older version of this set.
+      if (result.failure || next.saved.version !== input.expectedVersion + 1) return;
+      if (next.saved.actualReps === null) {
+        rest.cleared(input);
+      } else if (row.saved.actualReps === null) {
+        const hasRemaining = row.location.exercise.sets.some(set => {
+          const location = { ...row.location, setNumber: set.setNumber };
+          return readRow(current.current, location, set).saved.actualReps === null;
+        });
+        rest.recorded(input, hasRemaining);
+      }
     });
     const write: WriteState = {
       status: 'pending',
@@ -225,7 +241,7 @@ export function useWorkoutLogging(service: WorkoutService) {
     return submit(row, { ...input, ...newWriteInput(row) });
   }
 
-  function retry(location: SetLocation, saved: SessionSet) {
+  function retry(location: RowLocation, saved: SessionSet) {
     if (ending.current.has(location.sessionId)) return;
     return retryRow(readRow(current.current, location, saved));
   }
@@ -264,8 +280,8 @@ export function useWorkoutLogging(service: WorkoutService) {
     }
   }
 
-  function setRow(sessionId: string, sessionExerciseId: string, set: SessionSet) {
-    const location = { sessionId, sessionExerciseId, setNumber: set.setNumber };
+  function setRow(sessionId: string, exercise: SessionExercise, set: SessionSet) {
+    const location = { sessionId, sessionExerciseId: exercise.id, exercise, setNumber: set.setNumber };
     const row = readRow(rows, location, set);
     const checked = row.saved.actualReps !== null;
     const editable = canEdit(row);
@@ -286,5 +302,5 @@ export function useWorkoutLogging(service: WorkoutService) {
     };
   }
 
-  return { setRow, end, endingWorkout, hasPendingEnd: () => ending.current.size > 0 };
+  return { rest, setRow, end, endingWorkout, hasPendingEnd: () => ending.current.size > 0 };
 }

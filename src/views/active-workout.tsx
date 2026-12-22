@@ -10,6 +10,7 @@ import { WorkoutInstructions } from './workout-instructions';
 import { WorkoutSetRow } from './workout-set-rows';
 import { Button, Card, Copy, FormError, Resource, RuledList, Screen } from './ui';
 import { useReduceMotion } from './use-reduce-motion';
+import { CollapsedRest, RestCountdown } from './rest-countdown';
 import { WorkoutClock } from './workout-clock';
 
 type SetSlide = {
@@ -71,7 +72,7 @@ function ActiveWorkout({ session }: { session: ActiveWorkoutSession }) {
     <Copy kind="title">{session.title}</Copy>
     <ExerciseTrace>
       {session.exercises.map((exercise, index) => {
-        const recorded = exercise.sets.filter(set => logging.setRow(session.id, exercise.id, set).checked).length;
+        const recorded = exercise.sets.filter(set => logging.setRow(session.id, exercise, set).checked).length;
         return <ExerciseTraceLink key={exercise.id} exercise={exercise}
           connectAbove={index > 0} connectBelow={index < session.exercises.length - 1}
           description={`${recorded} of ${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'} recorded`}
@@ -117,11 +118,31 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
   const focused = useIsFocused();
   const { logging } = useWorkouts();
   const { sets } = exercise;
-  const rows = sets.map(set => logging.setRow(session.id, exercise.id, set));
+  const rows = sets.map(set => logging.setRow(session.id, exercise, set));
   const [{ position, slide }, setSelection] = useState<{ position: number; slide: SetSlide | null }>(() => {
     const unrecorded = rows.findIndex(row => !row.checked);
     return { position: unrecorded >= 0 ? unrecorded : Math.max(0, sets.length - 1), slide: null };
   });
+  const active = logging.rest.active;
+  const rest = active?.sessionId === session.id && active.sessionExerciseId === exercise.id ? active : null;
+  const [collapsedId, setCollapsedId] = useState<string | null>(null);
+  const previousRest = useRef(rest);
+  function nextUnchecked(after: number) {
+    const next = sets.findIndex((set, index) => set.setNumber > after && !rows[index].checked);
+    return next >= 0 ? next : rows.findIndex(item => !item.checked);
+  }
+  const upcoming = rest ? nextUnchecked(rest.setNumber) : -1;
+  useLayoutEffect(() => {
+    const previous = previousRest.current;
+    previousRest.current = rest;
+    if (!focused || !previous || active) return;
+    // Clearing the triggering set keeps that set open for correction.
+    const origin = sets.findIndex(set => set.setNumber === previous.setNumber);
+    if (!rows[origin]?.checked) return;
+    const next = nextUnchecked(previous.setNumber);
+    if (next >= 0) setSelection({ position: next, slide: null });
+  }, [focused, rest, active, rows, sets]);
+
   const reduceMotion = useReduceMotion();
   const [panelWidth, setPanelWidth] = useState(0);
   const [setOffset] = useState(() => new Animated.Value(0));
@@ -169,7 +190,10 @@ function ActiveExercise({ session, exercise }: { session: ActiveWorkoutSession; 
       title: exercise.name,
       headerRight: () => <WorkoutClock startedAt={session.startedAt} focused={focused} />,
     }} />
-    {current && row ? <>
+    {rest && focused && collapsedId !== rest.id && upcoming >= 0
+      ? <RestCountdown rest={rest} upcoming={sets[upcoming]} collapse={() => setCollapsedId(rest.id)} />
+      : current && row ? <>
+      {rest && <CollapsedRest rest={rest} expand={() => setCollapsedId(null)} />}
       <Copy kind="title">{exercise.name}</Copy>
       <View accessibilityLiveRegion="polite">
         <Copy kind="muted">Exercise set {position + 1} of {sets.length}</Copy>
