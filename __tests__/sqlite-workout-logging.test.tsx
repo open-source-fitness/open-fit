@@ -2,7 +2,7 @@
 
 import { randomUUID as mockRandomUUID } from 'node:crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AccessibilityInfo, Alert, Animated, Platform } from 'react-native';
+import { AccessibilityInfo, Alert, Animated, AppState, DeviceEventEmitter, Platform } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
 import type { RestAlerts, LiveRest, LiveRestDevice } from '../src/services/rest-alerts';
@@ -886,14 +886,14 @@ test('expiry on the list stays on the list and dismisses compact rest', async ()
   }
 });
 
-async function reopenLogging(secondsAway: number) {
+async function reopenLogging(secondsAway: number, restAlerts?: RestAlerts) {
   await cleanup();
   closeConnections();
   jest.setSystemTime(Date.now() + secondsAway * 1000);
   const reopened = service();
   await renderRouter({
     appDir: './app',
-    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
+    overrides: { _layout: () => <RootLayout restAlerts={restAlerts} displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
   });
   await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
   await screen.findByRole('button', { name: 'Complete workout' });
@@ -1110,6 +1110,56 @@ test('device countdown carries the next target and accepts actions only for the 
     await act(async () => control(id, 'skip'));
     expect(scheduled.size).toBe(0);
     expect(visible).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('resuming after a shortened lock screen rest expires does not replay feedback', async () => {
+  const { device, cues } = recordingAlerts();
+  let deadline: number | null = null;
+  const original = AppState.addEventListener;
+  AppState.addEventListener = (type, callback) =>
+    DeviceEventEmitter.addListener<string>(`app-state-${type}`, callback);
+  try {
+    await loggingRoute(service(), true, { ...device, live: {
+      async publish() {},
+      onAction: () => () => {},
+      pendingDeadline: () => deadline,
+    } });
+    jest.useFakeTimers();
+    await recordSet(1);
+    await act(async () => DeviceEventEmitter.emit('app-state-change', 'background'));
+    deadline = Date.now() + 30000;
+    jest.setSystemTime(deadline + 5000);
+    await act(async () => DeviceEventEmitter.emit('app-state-change', 'active'));
+    expect(screen.queryByRole('button', { name: 'Skip rest' })).toBeNull();
+    expect(cues).toEqual([]);
+  } finally {
+    AppState.addEventListener = original;
+    jest.useRealTimers();
+  }
+});
+
+test('a lock screen extension while closed survives the original deadline and a later skip stays silent', async () => {
+  const { device, scheduled, cues } = recordingAlerts();
+  await loggingRoute(service(), true, device);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    const [id] = scheduled.keys();
+    let deadline = Date.now() + 60000;
+    const alerts: RestAlerts = { ...device, live: {
+      async publish() {},
+      onAction: () => () => {},
+      pendingDeadline: restId => restId === id ? deadline : null,
+    } };
+    await reopenLogging(50, alerts);
+    await pressControl('Bench press, rest 00:10');
+    deadline = 0;
+    await reopenLogging(1, alerts);
+    expect(screen.queryByRole('button', { name: /rest/i })).toBeNull();
+    expect(cues).toEqual([]);
   } finally {
     jest.useRealTimers();
   }

@@ -17,6 +17,8 @@ export interface LiveRest extends RestTimer {
 }
 
 export interface LiveRestDevice {
+  /** Absolute end time from lock screen controls, zero for Skip, null when unchanged. */
+  pendingDeadline?(id: string): number | null;
   publish(rest: LiveRest | null): Promise<void>;
   onAction(listener: (id: string, action: RestAction) => void): () => void;
 }

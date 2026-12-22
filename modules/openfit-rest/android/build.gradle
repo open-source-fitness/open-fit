@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'org.opensourcefitness'
+version = '1.0.0'
+
+android {
+  namespace 'org.opensourcefitness.rest'
+}
+
+dependencies {
+  implementation 'androidx.core:core:1.18.0'
+  // Use the same Expo Notifications classes as the app's local scheduler.
+  def notifications = findProject(':expo-notifications')
+  if (notifications) {
+    implementation notifications
+  } else {
+    def pkg = new groovy.json.JsonSlurper().parse(rootProject.file('../node_modules/expo-notifications/package.json'))
+    implementation "host.exp.exponent:expo.modules.notifications:${pkg.version}"
+  }
+}
