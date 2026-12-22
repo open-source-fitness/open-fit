@@ -44,3 +44,22 @@ check the lock screen while resting, adjust or skip rest and reopen the
 workout. Verify matching remaining time and no stale completion alert.
 Record device, OS, build and observed behavior separately from simulator
 and automated results.
+
+## iOS Live Activities (#222)
+
+Provision the app and its extension
+`org.opensourcefitness.openfit.ExpoWidgetsTarget` with the same App Group
+`group.org.opensourcefitness.openfit`. Build a development client. The
+extension uses local ActivityKit updates and needs no push server.
+
+On a device, start a rest in airplane mode. Compare exercise, upcoming
+targets and countdown on the Lock Screen and Dynamic Island where available.
+On iOS 17 or later, shorten, extend and skip while locked. Verify the same
+deadline on return and only one alert at the adjusted expiry. Check that
+skip, clearing the triggering set and ending the workout leave no pending
+alert. Repeat with Live Activities disabled to verify in-app timing.
+
+The activity becomes stale at the deadline, hides its controls and shows
+Ready if the system suspends OpenFit. The app ends it on reconciliation.
+Expo delivers button events to the running app. Check cold-launch behavior
+on a device separately because events sent before startup can be missed.

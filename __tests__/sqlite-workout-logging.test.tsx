@@ -14,6 +14,7 @@ import { setupSqliteRouteHarness } from '../test-support/sqlite-route';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => mockRandomUUID() }));
 
+jest.mock('../src/services/live-rest', () => ({ liveRestDevice: undefined }));
 jest.mock('expo-audio', () => ({}));
 jest.mock('expo-haptics', () => ({}));
 jest.mock('expo-notifications', () => ({

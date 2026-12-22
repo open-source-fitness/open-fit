@@ -26,6 +26,13 @@
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
         }
+      ],
+      [
+        "expo-widgets",
+        {
+          "bundleIdentifier": "org.opensourcefitness.openfit.ExpoWidgetsTarget",
+          "groupIdentifier": "group.org.opensourcefitness.openfit"
+        }
       ]
     ],
     "ios": {
