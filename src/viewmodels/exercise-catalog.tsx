@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 import type { CatalogExercise } from '../models/exercise';
 import type { CatalogLoadResult, ExerciseCatalogService } from '../services/exercise-catalog-service';
-import { categoryTotals, equipmentCategory } from './catalog-equipment';
+import { categoryTotals, equipmentType, equipmentLabel, type EquipmentType } from './catalog-equipment';
 import { groupMuscles } from './catalog-muscle-groups';
 import { useResource } from './workouts';
 
@@ -56,7 +56,7 @@ function summarizeCatalogExercise(exercise: CatalogExercise): CatalogExerciseSum
     exercise,
     primaryGroups: groupMuscles(exercise.primaryMuscles, 'primary'),
     secondaryGroups: groupMuscles(exercise.secondaryMuscles, 'secondary'),
-    equipment: exercise.equipment.kind === 'none' ? 'No equipment' : equipmentLabel(exercise.equipment.name),
+    equipment: equipmentLabel(equipmentType(exercise.equipment)),
   };
 }
 
@@ -68,9 +68,17 @@ type CatalogState =
 export function useExerciseCatalogViewModel() {
   const { service, selectExercise } = useCatalogContext();
   const [state, setState] = useState<CatalogState>({ status: 'loading' });
-  const [equipment, setEquipment] = useState<string[]>([]);
-  function toggleEquipment(label: string) {
-    setEquipment(current => current.includes(label) ? current.filter(item => item !== label) : [...current, label]);
+  const [equipment, setEquipment] = useState(() => new Set<EquipmentType>());
+  function toggleEquipment(types: EquipmentType[]) {
+    setEquipment(current => {
+      const clear = types.every(type => current.has(type));
+      const next = new Set(current);
+      for (const type of types) {
+        if (clear) next.delete(type);
+        else next.add(type);
+      }
+      return next;
+    });
   }
   const [query, setQuery] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
@@ -102,7 +110,7 @@ export function useExerciseCatalogViewModel() {
   const visibleExercises = exercises.filter((item) => {
     const matchesName = item.exercise.name.toLowerCase().includes(search);
     const matchesGroup = selectedGroup === null || item.primaryGroups.includes(selectedGroup);
-    const matchesEquipment = !equipment.length || equipment.includes(equipmentCategory(item.exercise.equipment));
+    const matchesEquipment = !equipment.size || equipment.has(equipmentType(item.exercise.equipment));
     return matchesName && matchesGroup && matchesEquipment;
   });
   const groups = [...new Set(exercises.flatMap((item) => item.primaryGroups))].sort();
@@ -111,16 +119,11 @@ export function useExerciseCatalogViewModel() {
     groups,
     equipment,
     toggleEquipment,
-    clearEquipment: () => setEquipment([]),
+    clearEquipment: () => setEquipment(new Set()),
     query,
     setQuery,
     selectedGroup,
     setSelectedGroup,
     selectExercise,
   };
-}
-
-function equipmentLabel(value: string) {
-  const words = value.replace(/[-_]/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }

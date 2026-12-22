@@ -140,3 +140,27 @@ test('unknown equipment is selectable as Other while missing data alone never qu
   expect(screen.getByText('Push-up')).toBeVisible();
   expect(screen.queryByText('Missing device')).toBeNull();
 });
+
+test('expanding a category and selecting one type supports mixed, full and cleared states', async () => {
+  await openCatalog([...exercises,
+    { id: 'dip', name_en: 'Bench dip', equipment: 'flat_bench', primary_muscles: ['triceps_brachii'] },
+  ]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Equipment: All' }));
+  expect(screen.queryByRole('button', { name: 'Dumbbells types' })).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: 'Flat bench' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Barbell types', expanded: false }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Flat bench' }));
+  const barbell = () => screen.getByRole('checkbox', { name: 'Barbell, 2 exercises' });
+  expect(barbell()).toBePartiallyChecked();
+  expect(screen.getByText('Bench dip')).toBeVisible();
+  expect(screen.queryByText('Bench press')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Equipment: Flat bench' })).toBeVisible();
+  await fireEvent.press(barbell());
+  expect(barbell()).toBeChecked();
+  expect(screen.getByText('Bench press')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Equipment: Barbell' })).toBeVisible();
+  await fireEvent.press(barbell());
+  expect(barbell()).not.toBeChecked();
+  expect(screen.getByText('Push-up')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Clear equipment' })).toBeNull();
+});

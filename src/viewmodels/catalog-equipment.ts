@@ -27,17 +27,39 @@ const categories: Record<string, string[]> = {
 const categoryByType = new Map(Object.entries(categories).flatMap(([label, types]) =>
   types.map(type => [type, label] as const)));
 
-export function equipmentCategory(equipment: ExerciseEquipment) {
-  if (equipment.kind === 'none') return 'No equipment';
-  return categoryByType.get(equipment.name) ?? 'Other equipment';
+export type EquipmentType = string | null;
+
+export function equipmentType(equipment: ExerciseEquipment): EquipmentType {
+  return equipment.kind === 'none' ? null : equipment.name;
+}
+
+export function equipmentLabel(value: EquipmentType) {
+  if (value === null) return 'No equipment';
+  const words = value.replace(/[-_]/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export interface EquipmentCategory {
+  label: string;
+  count: number;
+  types: EquipmentType[];
 }
 
 export function categoryTotals(exercises: readonly { equipment: ExerciseEquipment }[]) {
-  const counts = new Map<string, number>();
+  const totals = new Map<string, EquipmentCategory>();
   for (const exercise of exercises) {
-    const label = equipmentCategory(exercise.equipment);
-    counts.set(label, (counts.get(label) ?? 0) + 1);
+    const type = equipmentType(exercise.equipment);
+    const label = type === null ? 'No equipment' : categoryByType.get(type) ?? 'Other equipment';
+    const category: EquipmentCategory = totals.get(label) ?? { label, count: 0, types: [] };
+    category.count++;
+    if (!category.types.includes(type)) category.types.push(type);
+    totals.set(label, category);
   }
-  return Array.from(counts, ([label, count]) => ({ label, count }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'en'));
+  for (const category of totals.values()) category.types.sort();
+  return [...totals.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'en'));
+}
+
+export function categorySelection(types: EquipmentType[], selected: ReadonlySet<EquipmentType>) {
+  if (types.every(type => selected.has(type))) return true;
+  return types.some(type => selected.has(type)) ? 'mixed' : false;
 }
