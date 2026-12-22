@@ -13,7 +13,7 @@ import { setupSqliteRouteHarness } from '../test-support/sqlite-route';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => mockRandomUUID() }));
 
-const { closeConnections, openDatabase, service } = setupSqliteRouteHarness();
+const { closeConnections, openDatabase, service, setBeforeWrite } = setupSqliteRouteHarness();
 
 test('starts a SQLite workout from Home and reopens its result from the activity calendar', async () => {
   const storage = service();
@@ -863,6 +863,109 @@ test('expiry on the list stays on the list and dismisses compact rest', async ()
     await act(async () => jest.advanceTimersByTime(45000));
     expect(app.getPathname()).toBe('/templates/active-workout');
     expect(screen.queryByRole('button', { name: /rest/i })).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+async function reopenLogging(secondsAway: number) {
+  await cleanup();
+  closeConnections();
+  jest.setSystemTime(Date.now() + secondsAway * 1000);
+  const reopened = service();
+  await renderRouter({
+    appDir: './app',
+    overrides: { _layout: () => <RootLayout displayNameStore={namedDisplayStore} workoutServiceFactory={() => reopened} /> },
+  });
+  await fireEvent.press(await screen.findByRole('button', { name: 'Resume workout' }));
+  await screen.findByRole('button', { name: 'Complete workout' });
+}
+
+test('reopening SQLite restores the adjusted deadline and skip remains final across restarts', async () => {
+  await loggingRoute(service(), true);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    await pressControl('+15s');
+    await act(async () => jest.advanceTimersByTime(25000));
+    expect(screen.getByText('00:35')).toBeVisible();
+    await reopenLogging(20);
+    await pressControl('Bench press, rest 00:15');
+    expect(screen.getByText('Up next · Set 2')).toBeVisible();
+    await pressControl('Skip rest');
+    await reopenLogging(1);
+    expect(screen.queryByRole('button', { name: /rest/i })).toBeNull();
+    await openBenchExercise();
+    expect(screen.getByText('Exercise set 2 of 3')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('an expired rest reopens on the next unchecked set without replaying and wraps after the last set', async () => {
+  await loggingRoute(service(), true);
+  jest.useFakeTimers();
+  try {
+    await nextSet();
+    await recordSet(2);
+    await reopenLogging(60);
+    expect(screen.queryByRole('button', { name: /rest/i })).toBeNull();
+    await openBenchExercise();
+    expect(screen.getByText('Exercise set 3 of 3')).toBeVisible();
+    await recordSet(3);
+    await reopenLogging(60);
+    await openBenchExercise();
+    expect(screen.getByText('Exercise set 1 of 3')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('an interrupted set write keeps the prior rest and a committed replacement survives reopening', async () => {
+  await loggingRoute(service(), true);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    await goToBenchExercise(1);
+    await nextSet();
+    setBeforeWrite(async sql => {
+      if (sql.includes('INSERT INTO session_set_receipts')) throw new Error('Disk full');
+    });
+    await recordSet(2);
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save this set.');
+    setBeforeWrite();
+    await reopenLogging(5);
+    await pressControl('Bench press, rest 00:40');
+    expect(screen.getByText('Up next · Set 2')).toBeVisible();
+    await goToBenchExercise(1);
+    await nextSet();
+    await recordSet(2);
+    await reopenLogging(10);
+    await pressControl('Bench press, rest 00:35');
+    expect(screen.getByText('Up next · Set 3')).toBeVisible();
+    await pressControl('Collapse rest timer');
+    await goToExerciseSet(2);
+    await recordSet(2);
+    await reopenLogging(1);
+    expect(screen.queryByRole('button', { name: /rest/i })).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a transient interruption saving an adjustment does not lose the new deadline', async () => {
+  await loggingRoute(service(), true);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    setBeforeWrite(async sql => {
+      if (!sql.startsWith('UPDATE workout_sessions SET active_rest')) return;
+      setBeforeWrite();
+      throw new Error('Busy');
+    });
+    await pressControl('+15s');
+    await reopenLogging(5);
+    expect(screen.getByRole('button', { name: 'Bench press, rest 00:55' })).toBeVisible();
   } finally {
     jest.useRealTimers();
   }

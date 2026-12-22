@@ -1,3 +1,4 @@
+import type { RestTimer } from '../models/rest-timer';
 import type { ActiveWorkoutSession, SessionSet, TemplateContent, TemplateDetails, TemplateSetInput, WorkoutSession, WorkoutTemplate } from '../models/workout';
 import type { CatalogExerciseId } from '../models/exercise';
 
@@ -129,7 +130,9 @@ export interface WorkoutService {
   startSession(input: StartSessionInput): Promise<StartSessionResult>;
   getActiveSession(): Promise<GetActiveSessionResult>;
   discardSession(sessionId: string): Promise<DiscardSessionResult>;
-  saveSessionSet(input: SaveSessionSetInput): Promise<SessionSetMutationResult>;
+  getRest(): Promise<RestTimer | null>;
+  updateRest(id: string, rest: RestTimer | null): Promise<void>;
+  saveSessionSet(input: SaveSessionSetInput, restSeconds?: number | null): Promise<SessionSetMutationResult>;
   clearSessionSet(input: SessionSetInput): Promise<SessionSetMutationResult>;
   finalizeSession(input: FinalizeSessionInput): Promise<FinalizeSessionResult>;
   /** @throws {SessionHistoryStorageError} If the history list could not be read. */
