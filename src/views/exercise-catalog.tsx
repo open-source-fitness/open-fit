@@ -15,8 +15,11 @@ import { CatalogDropdown } from './catalog-dropdown';
 import { ExerciseThumbnail } from './exercise-thumbnail';
 
 export function ExerciseCatalogScreen() {
-  const { state, query, setQuery, groups, selectedGroup, setSelectedGroup, selectExercise } = useExerciseCatalogViewModel();
-  const [filterOpen, setFilterOpen] = useState(false);
+  const {
+    state, query, setQuery, groups, selectedGroup, setSelectedGroup, selectExercise,
+    equipment, toggleEquipment, clearEquipment,
+  } = useExerciseCatalogViewModel();
+  const [openFilter, setOpenFilter] = useState<'muscle' | 'equipment' | null>(null);
   const { colors } = useTheme();
   const router = useRouter();
   const { draftId } = useLocalSearchParams<{ draftId?: string }>();
@@ -81,7 +84,7 @@ export function ExerciseCatalogScreen() {
           ListEmptyComponent={state.status === 'ready' ? (
             <Card>
               <Copy>No matching exercises</Copy>
-              <Button label="Clear search and filter" onPress={() => { setQuery(''); setSelectedGroup(null); setFilterOpen(false); }} />
+              <Button label="Clear search and filter" onPress={() => { setQuery(''); clearEquipment(); setSelectedGroup(null); setOpenFilter(null); }} />
             </Card>
           ) : undefined}
           ListHeaderComponent={
@@ -107,22 +110,38 @@ export function ExerciseCatalogScreen() {
                     placeholderTextColor={colors.secondary}
                     value={query}
                     onChangeText={setQuery}
-                    onFocus={() => setFilterOpen(false)}
+                    onFocus={() => setOpenFilter(null)}
                     autoCorrect={false}
                     style={[styles.search, { color: colors.text, backgroundColor: colors.background, borderColor: colors.secondary }]}
                   />
                   <CatalogDropdown label={`Muscle group: ${selectedGroup ?? 'All muscles'}`}
-                    expanded={filterOpen} onToggle={() => setFilterOpen((open) => !open)}>
+                    expanded={openFilter === 'muscle'} onToggle={() => setOpenFilter(openFilter === 'muscle' ? null : 'muscle')}>
                     {[null, ...groups].map((group) => (
                       <Pressable key={group ?? 'all'} accessibilityRole="button"
                         accessibilityLabel={group ?? 'All muscles'}
                         accessibilityState={{ selected: selectedGroup === group }}
-                        onPress={() => { setSelectedGroup(group); setFilterOpen(false); }}
+                        onPress={() => { setSelectedGroup(group); setOpenFilter(null); }}
                         style={({ pressed }) => [styles.group, {
                           backgroundColor: pressed || selectedGroup === group ? colors.surfaceStrong : colors.surface,
                         }]}>
                         <Text style={{ color: colors.text, fontSize: 16, flex: 1 }}>{group ?? 'All muscles'}</Text>
                         {selectedGroup === group && <Ionicons name="checkmark" size={18} color={colors.text} accessible={false} />}
+                      </Pressable>
+                    ))}
+                  </CatalogDropdown>
+                  <CatalogDropdown label={`Equipment: ${equipment.join(', ') || 'All'}`}
+                    onClear={equipment.length ? clearEquipment : undefined} expanded={openFilter === 'equipment'}
+                    onToggle={() => setOpenFilter(openFilter === 'equipment' ? null : 'equipment')}>
+                    {state.categories.map(({ label, count }) => (
+                      <Pressable key={label} accessibilityRole="checkbox"
+                        accessibilityLabel={`${label}, ${count} ${count === 1 ? 'exercise' : 'exercises'}`}
+                        accessibilityState={{ checked: equipment.includes(label) }}
+                        onPress={() => toggleEquipment(label)}
+                        style={styles.group}>
+                        <Ionicons name={equipment.includes(label) ? 'checkbox' : 'square-outline'}
+                          size={21} color={colors.text} accessible={false} />
+                        <Text style={{ color: colors.text, fontSize: 16, flex: 1 }}>{label}</Text>
+                        <Copy kind="muted">{count}</Copy>
                       </Pressable>
                     ))}
                   </CatalogDropdown>
@@ -158,5 +177,5 @@ const styles = StyleSheet.create({
   footer: { paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
   footerContent: { paddingHorizontal: screenGutter, maxWidth: 700, width: '100%', alignSelf: 'center' },
   search: { borderWidth: 1, borderRadius: controlRadius, padding: 12, minHeight: 48, fontSize: 16 },
-  group: { flexDirection: 'row', alignItems: 'center', borderRadius: controlRadius, padding: 12, minHeight: 48 },
+  group: { gap: 8, flexDirection: 'row', alignItems: 'center', borderRadius: controlRadius, padding: 12, minHeight: 48 },
 });

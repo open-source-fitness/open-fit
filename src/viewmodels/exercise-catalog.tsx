@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 import type { CatalogExercise } from '../models/exercise';
 import type { CatalogLoadResult, ExerciseCatalogService } from '../services/exercise-catalog-service';
+import { categoryTotals, equipmentCategory } from './catalog-equipment';
 import { groupMuscles } from './catalog-muscle-groups';
 import { useResource } from './workouts';
 
@@ -62,11 +63,15 @@ function summarizeCatalogExercise(exercise: CatalogExercise): CatalogExerciseSum
 type CatalogState =
   | { readonly status: 'loading' }
   | { readonly status: 'failure'; readonly error: Extract<CatalogLoadResult, { status: 'failure' }>['error'] }
-  | { readonly status: 'ready'; readonly exercises: readonly CatalogExerciseSummary[]; readonly rejectedRecords: number };
+  | { readonly status: 'ready'; readonly exercises: readonly CatalogExerciseSummary[]; readonly categories: ReturnType<typeof categoryTotals>; readonly rejectedRecords: number };
 
 export function useExerciseCatalogViewModel() {
   const { service, selectExercise } = useCatalogContext();
   const [state, setState] = useState<CatalogState>({ status: 'loading' });
+  const [equipment, setEquipment] = useState<string[]>([]);
+  function toggleEquipment(label: string) {
+    setEquipment(current => current.includes(label) ? current.filter(item => item !== label) : [...current, label]);
+  }
   const [query, setQuery] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   useEffect(() => {
@@ -83,7 +88,7 @@ export function useExerciseCatalogViewModel() {
       const exercises = [...result.exercises]
         .sort((a, b) => compare(a.name, b.name))
         .map(summarizeCatalogExercise);
-      setState({ status: 'ready', exercises, rejectedRecords: result.rejectedRecords });
+      setState({ status: 'ready', exercises, categories: categoryTotals(result.exercises), rejectedRecords: result.rejectedRecords });
     });
     return () => {
       active = false;
@@ -97,12 +102,16 @@ export function useExerciseCatalogViewModel() {
   const visibleExercises = exercises.filter((item) => {
     const matchesName = item.exercise.name.toLowerCase().includes(search);
     const matchesGroup = selectedGroup === null || item.primaryGroups.includes(selectedGroup);
-    return matchesName && matchesGroup;
+    const matchesEquipment = !equipment.length || equipment.includes(equipmentCategory(item.exercise.equipment));
+    return matchesName && matchesGroup && matchesEquipment;
   });
   const groups = [...new Set(exercises.flatMap((item) => item.primaryGroups))].sort();
   return {
     state: state.status === 'ready' ? { ...state, exercises: visibleExercises } : state,
     groups,
+    equipment,
+    toggleEquipment,
+    clearEquipment: () => setEquipment([]),
     query,
     setQuery,
     selectedGroup,
