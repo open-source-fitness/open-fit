@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccessibilityInfo, Alert, Animated, AppState, DeviceEventEmitter, Platform } from 'react-native';
 import { act, cleanup, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import RootLayout from '../app/_layout';
+import { themes } from '../src/theme/palette';
 import type { RestAlerts, LiveRest, LiveRestDevice } from '../src/services/rest-alerts';
 import type { TemplateExercise } from '../src/models/workout';
 import { createLocalDatabase } from '../src/services/local-database';
@@ -709,8 +710,10 @@ test('a zero-rep attempt starts rest and expiry wraps to the earliest unchecked 
   try {
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Record set 3' }));
     expect(screen.getByText('00:45')).toBeVisible();
-    expect(screen.getByText('Up next · Set 1')).toBeVisible();
-    expect(screen.getByText('8 reps × 95 lb')).toBeVisible();
+    expect(screen.queryByText(/Up next/)).toBeNull();
+    expect(screen.queryByText('8 reps × 95 lb')).toBeNull();
+    expect(screen.queryByText('Collapse rest timer')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Collapse rest timer' })).toBeVisible();
     expect(screen.getByLabelText(/^Elapsed time/)).toBeVisible();
     await act(async () => jest.advanceTimersByTime(44000));
     expect(screen.getByText('00:01')).toBeVisible();
@@ -792,6 +795,83 @@ test('duration applies to future rests, disabling cancels and the last set retur
 const pressControl = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 const recordSet = (number: number) => fireEvent.press(screen.getByRole('checkbox', { name: `Record set ${number}` }));
 
+test('collapsing and reopening reverse the same transition without stopping the countdown', async () => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  await loggingRoute(service(), true);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    await fireEvent(screen.getByTestId('rest-dial'), 'layout', {
+      nativeEvent: { layout: { width: 320, height: 320, x: 0, y: 68 } },
+    });
+    const start = jest.fn();
+    const timing = jest.spyOn(Animated, 'timing').mockReturnValue({ start, stop: jest.fn(), reset: jest.fn() });
+    await pressControl('Collapse rest timer');
+    expect(screen.queryByRole('button', { name: /^Bench press, rest/ })).toBeNull();
+    await act(async () => jest.advanceTimersByTime(1000));
+    await act(() => start.mock.calls[0][0]({ finished: true }));
+    await pressControl('Bench press, rest 00:44');
+    start.mockClear();
+    await fireEvent(screen.getByTestId('rest-dial'), 'layout', {
+      nativeEvent: { layout: { width: 320, height: 320, x: 0, y: 68 } },
+    });
+    expect(start).toHaveBeenCalledTimes(1);
+    const [progress, options] = timing.mock.calls[timing.mock.calls.length - 1];
+    expect(options).toMatchObject({ toValue: 0, duration: 540, useNativeDriver: true });
+    await act(async () => jest.advanceTimersByTime(1000));
+    await act(() => {
+      (progress as Animated.Value).setValue(0);
+      start.mock.calls[0][0]({ finished: true });
+    });
+    expect(screen.getByText('00:43')).toBeVisible();
+    start.mockClear();
+    await pressControl('Skip rest');
+    expect(screen.queryByRole('button', { name: /^Bench press, rest/ })).toBeNull();
+    expect(screen.getByTestId('rest-dial', { includeHiddenElements: true })).toBeOnTheScreen();
+    await act(() => start.mock.calls[0][0]({ finished: true }));
+    expect(screen.getByText('Exercise set 2 of 3')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('expiry ends the live rest before the dial disappears and reveals the next set', async () => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const { device, cues } = recordingAlerts();
+  await loggingRoute(service(), true, device);
+  jest.useFakeTimers();
+  try {
+    await recordSet(1);
+    await fireEvent(screen.getByTestId('rest-dial'), 'layout', {
+      nativeEvent: { layout: { width: 320, height: 320, x: 0, y: 68 } },
+    });
+    const start = jest.fn();
+    jest.spyOn(Animated, 'timing').mockReturnValue({ start, stop: jest.fn(), reset: jest.fn() });
+    await act(async () => jest.advanceTimersByTime(45000));
+    expect(cues).toEqual(['sound haptics']);
+    expect(screen.queryByRole('button', { name: /^Bench press, rest/ })).toBeNull();
+    expect(screen.getByTestId('rest-dial', { includeHiddenElements: true })).toBeOnTheScreen();
+    await act(() => start.mock.calls[0][0]({ finished: true }));
+    expect(screen.getByText('Exercise set 2 of 3')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('Reduce Motion collapses and reopens the measured timer immediately', async () => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  await loggingRoute(service(), true);
+  await recordSet(1);
+  await fireEvent(screen.getByTestId('rest-dial'), 'layout', {
+    nativeEvent: { layout: { width: 320, height: 320, x: 0, y: 68 } },
+  });
+  await pressControl('Collapse rest timer');
+  await pressControl(/^Bench press, rest/);
+  expect(screen.getByRole('timer')).toBeVisible();
+  await pressControl('Skip rest');
+  expect(screen.getByText('Exercise set 2 of 3')).toBeVisible();
+});
+
 test('one-off adjustments cap remaining time and subtracting to zero advances without changing the preference', async () => {
   await loggingRoute(service(), true);
   await pressControl(/^Settings, tab/);
@@ -801,15 +881,15 @@ test('one-off adjustments cap remaining time and subtracting to zero advances wi
   jest.useFakeTimers();
   try {
     await recordSet(1);
-    expect(screen.getByRole('button', { name: '+15s' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add 15 seconds' })).toBeDisabled();
     await act(async () => jest.advanceTimersByTime(4000));
-    await pressControl('+15s');
+    await pressControl('Add 15 seconds');
     expect(screen.getByText('10:00')).toBeVisible();
-    expect(screen.getByRole('button', { name: '+15s' })).toBeDisabled();
-    await pressControl('−15s');
+    expect(screen.getByRole('button', { name: 'Add 15 seconds' })).toBeDisabled();
+    await pressControl('Subtract 15 seconds');
     expect(screen.getByText('09:45')).toBeVisible();
     await act(async () => { jest.setSystemTime(Date.now() + 575000); });
-    await pressControl('−15s');
+    await pressControl('Subtract 15 seconds');
     expect(screen.getByText('Exercise set 2 of 3')).toBeVisible();
     await recordSet(2);
     expect(screen.getByText('10:00')).toBeVisible();
@@ -826,7 +906,7 @@ test('compact rest reopens the correct placement and replacement leaves one time
   jest.useFakeTimers();
   try {
     await recordSet(1);
-    await pressControl('+15s');
+    await pressControl('Add 15 seconds');
     await testRouter.back();
     expect(screen.getByRole('button', { name: 'Bench press, rest 01:00' })).toBeVisible();
     await openBenchExercise(1);
@@ -834,7 +914,7 @@ test('compact rest reopens the correct placement and replacement leaves one time
     expect(second).not.toBe(first);
     await pressControl('Bench press, rest 01:00');
     expect(app.getSearchParams().exerciseId).toBe(first);
-    expect(screen.getByText('Up next · Set 2')).toBeVisible();
+    expect(screen.getByRole('timer')).toBeVisible();
     await goToBenchExercise(1);
     await nextSet();
     await recordSet(2);
@@ -842,7 +922,7 @@ test('compact rest reopens the correct placement and replacement leaves one time
     await testRouter.back();
     await pressControl('Bench press, rest 00:45');
     expect(app.getSearchParams().exerciseId).toBe(second);
-    expect(screen.getByText('Up next · Set 3')).toBeVisible();
+    expect(screen.getByRole('timer')).toBeVisible();
     await goToBenchExercise(0);
     await pressControl('Skip rest');
     expect(app.getSearchParams().exerciseId).toBe(first);
@@ -904,12 +984,12 @@ test('reopening SQLite restores the adjusted deadline and skip remains final acr
   jest.useFakeTimers();
   try {
     await recordSet(1);
-    await pressControl('+15s');
+    await pressControl('Add 15 seconds');
     await act(async () => jest.advanceTimersByTime(25000));
     expect(screen.getByText('00:35')).toBeVisible();
     await reopenLogging(20);
     await pressControl('Bench press, rest 00:15');
-    expect(screen.getByText('Up next · Set 2')).toBeVisible();
+    expect(screen.getByRole('timer')).toBeVisible();
     await pressControl('Skip rest');
     await reopenLogging(1);
     expect(screen.queryByRole('button', { name: /rest/i })).toBeNull();
@@ -954,13 +1034,13 @@ test('an interrupted set write keeps the prior rest and a committed replacement 
     setBeforeWrite();
     await reopenLogging(5);
     await pressControl('Bench press, rest 00:40');
-    expect(screen.getByText('Up next · Set 2')).toBeVisible();
+    expect(screen.getByRole('timer')).toBeVisible();
     await goToBenchExercise(1);
     await nextSet();
     await recordSet(2);
     await reopenLogging(10);
     await pressControl('Bench press, rest 00:35');
-    expect(screen.getByText('Up next · Set 3')).toBeVisible();
+    expect(screen.getByRole('timer')).toBeVisible();
     await pressControl('Collapse rest timer');
     await goToExerciseSet(2);
     await recordSet(2);
@@ -981,7 +1061,7 @@ test('a transient interruption saving an adjustment does not lose the new deadli
       setBeforeWrite();
       throw new Error('Busy');
     });
-    await pressControl('+15s');
+    await pressControl('Add 15 seconds');
     await reopenLogging(5);
     expect(screen.getByRole('button', { name: 'Bench press, rest 00:55' })).toBeVisible();
   } finally {
@@ -1010,7 +1090,7 @@ test('rest alert follows the adjusted deadline and skipping leaves no sound or s
   try {
     await recordSet(1);
     expect([...scheduled.values()]).toEqual([Date.now() + 45000]);
-    await pressControl('+15s');
+    await pressControl('Add 15 seconds');
     expect([...scheduled.values()]).toEqual([Date.now() + 60000]);
     await pressControl('Skip rest');
     expect(scheduled.size).toBe(0);
@@ -1088,6 +1168,23 @@ test('only the current completion notification opens the resting placement and i
   }
 });
 
+test('changing appearance updates the active rest banner without moving its deadline', async () => {
+  const { device, scheduled } = recordingAlerts();
+  let visible: LiveRest | null | undefined;
+  await loggingRoute(service(), true, { ...device, live: {
+    async publish(rest) { visible = rest; },
+    onAction: () => () => {},
+  } });
+  await recordSet(1);
+  const [[id, deadline]] = scheduled;
+  await pressControl(/^Settings, tab/);
+  for (const [label, colors] of [['Dark', themes.dark], ['Light', themes.light]] as const) {
+    await fireEvent.press(screen.getByRole('radio', { name: label }));
+    expect(visible).toMatchObject({ id, deadline, backgroundColor: colors.background, textColor: colors.text });
+    expect(scheduled.get(id)).toBe(deadline);
+  }
+});
+
 test('device countdown carries the next target and accepts actions only for the current rest', async () => {
   const { device, scheduled } = recordingAlerts();
   let visible: LiveRest | null | undefined;
@@ -1101,7 +1198,8 @@ test('device countdown carries the next target and accepts actions only for the 
   try {
     await recordSet(1);
     const [id] = scheduled.keys();
-    expect(visible).toMatchObject({ id, exerciseName: 'Bench press', nextSetNumber: 2, targetWeight: 105, targetReps: 6 });
+    expect(visible).toMatchObject({ id, exerciseName: 'Bench press', completedSets: 1, totalSets: 3,
+      nextSetNumber: 2, targetWeight: 105, targetReps: 6 });
     await act(async () => control('stale', 'skip'));
     expect(screen.getByText('00:45')).toBeVisible();
     await act(async () => control(id, 'extend'));
@@ -1179,7 +1277,7 @@ test('Android prompts once on the first rest even when fresh permission status i
   expect(notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
   const [, channel] = notifications.setNotificationChannelAsync.mock.calls[0];
   expect(channel).not.toHaveProperty('sound');
-  await pressControl('+15s');
+  await pressControl('Add 15 seconds');
   await pressControl('Skip rest');
   await recordSet(2);
   expect(notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
@@ -1245,13 +1343,13 @@ test('clearing another set refreshes the wrapped live target without changing re
   await nextSet();
   await recordSet(3);
   const [[id, deadline]] = scheduled;
-  expect(visible).toMatchObject({ id, deadline, nextSetNumber: 2 });
+  expect(visible).toMatchObject({ id, deadline, nextSetNumber: 2, completedSets: 2, totalSets: 3 });
   await pressControl('Collapse rest timer');
   await goToExerciseSet(1);
   await recordSet(1);
-  expect(visible).toMatchObject({ id, deadline, nextSetNumber: 1 });
+  expect(visible).toMatchObject({ id, deadline, nextSetNumber: 1, completedSets: 1, totalSets: 3 });
   await pressControl(/^Bench press, rest/);
-  expect(screen.getByText('Up next · Set 1')).toBeVisible();
+  expect(screen.getByRole('timer')).toBeVisible();
 });
 
 test('a cold lock-screen action is reconciled at tap time before deciding whether rest expired', async () => {
@@ -1273,7 +1371,7 @@ test('a cold lock-screen action is reconciled at tap time before deciding whethe
     await reopenLogging(50, alerts);
     expect(visible).toMatchObject({ id, deadline: Date.now() + 10000 });
     await pressControl('Bench press, rest 00:10');
-    expect(screen.getByText('Up next · Set 2')).toBeVisible();
+    expect(screen.getByRole('timer')).toBeVisible();
   } finally {
     jest.useRealTimers();
   }

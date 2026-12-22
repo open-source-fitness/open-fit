@@ -10,6 +10,10 @@ import type { RestAction } from '../viewmodels/rest-timer';
 
 export interface LiveRest extends RestTimer {
   exerciseName: string;
+  backgroundColor: string;
+  textColor: string;
+  completedSets: number;
+  totalSets: number;
   nextSetNumber: number;
   targetWeight: number;
   targetReps: number;
