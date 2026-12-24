@@ -38,7 +38,7 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "org.opensourcefitness.openfit"
+      "bundleIdentifier": "com.opensourcefitness.openfit"
     },
     "android": {
       "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"],
