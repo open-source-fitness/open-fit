@@ -1,0 +1,45 @@
+Let's use $spec-driven-development to plan a new feature.
+
+---
+
+Yes, we're doing intelligent weight adjustement. Essentially the user experience is that when adjusting weight amounts in a template or live session, I can type in the text field as a fall back, but there is a main + and - button, with a spinner/dial selector for the main weights for that equipment type (10, 25, 35, 45 lbs for barbell plates, 5, 10, 15 ... for dumbbells). I can customize the dial a little bit, so if my gym has 7.5 dumbbells or my cable machines have a different interval, I can make the dial reflect that. Also, for two handed or two-sided exercises, the UI specifies that the described weight is per arm or per-side. For barbell exercises, it should show the total weight planned/recorded, but also derive that into what plates are placed on each side
+
+---
+
+1. For dumbbells, the dial selects the increment. The base for dumbbells should be 2.5, 5, and 10, nothing else.
+2. Those 2 configuration styles look good. Explain more what you mean by configuring individual machines or exercises independently?
+3. Recommended barbell loading looks good.
+4. Explain your question here more
+
+---
+
+2. That scope of equipment-type preferences with optional exercise-specific overrides sounds good. But, I want this to be usable out of the box, so can we make equipment-type preferences optional as well, and find the most common starting points and increments for equipment types and use those as defaults? Exlain the configuration and selection that would cause machine profiles to need to be deferred?
+4. Yes, curated defaults with optional overrides for weight interpretations sounds good.
+
+---
+
+1. Yes, empty weight fields remaining blank until the user presses + sounds good.
+2. Remember the last selected increment.
+3. Yes that sounds good, keep add weight as optional for bodyweight exercises.
+
+Quick question, would the curated weight interpretations be available out of the box, and then optional adjustements to weight interpretations are available?
+
+---
+
+Yes, that capability map looks good.
+
+---
+
+Those specifications sound good.
+
+---
+
+This implementation plan looks good.
+
+---
+
+The task breakdown looks correct. Go ahead and publish
+
+---
+
+Use $incremental-implementation to begin working on weight-rules
