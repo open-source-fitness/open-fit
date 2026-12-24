@@ -1,0 +1,42 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01MAMZSBBBWKZ3HXAEQ4FH196B",
+  "strategy": "manual-commit",
+  "branch": "feat/v2-m2",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "__tests__/weight-interpretations.test.ts",
+    "src/models/weight-interpretations.ts",
+    "src/models/weight-rules.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 6596,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 868143,
+    "output_tokens": 2186,
+    "api_call_count": 9
+  },
+  "redaction": {
+    "replacements": 42,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 42,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
